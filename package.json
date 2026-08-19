@@ -1,0 +1,43 @@
+{
+  "name": "smart-waste-system",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "dev:all": "concurrently -n \"WEB,API,ROUTE_AI\" -c \"cyan,green,yellow\" \"npm run dev\" \"npm run server\" \"npm run ai:route\"",
+    "dev:full": "concurrently -n \"WEB,API,ROUTE_AI,ML\" -c \"cyan,green,yellow,magenta\" \"npm run dev\" \"npm run server\" \"npm run ai:route\" \"npm run ml:service\"",
+    "ml:service": "C:/Users/Asus/Desktop/ML/garbage-classifier/ml-service/.venv/Scripts/python.exe -m uvicorn app:app --host 127.0.0.1 --port 8000 --app-dir C:/Users/Asus/Desktop/ML/garbage-classifier/ml-service",
+    "ai:route": "python C:/Users/Asus/Desktop/SIH/WasteRouteAI_Agent/api.py",
+    "server": "npm --prefix backend run dev",
+    "init-db": "npm --prefix backend run db:init",
+    "seed": "npm --prefix backend run db:seed",
+    "clean": "npm --prefix backend run db:clean",
+    "build": "vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "axios": "^1.19.0",
+    "clsx": "^2.1.1",
+    "concurrently": "^9.2.4",
+    "leaflet": "^1.9.4",
+    "lucide-react": "^1.31.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "react-leaflet": "^5.0.0",
+    "react-router-dom": "^7.18.2",
+    "recharts": "^3.10.1",
+    "tailwind-merge": "^3.6.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.4",
+    "autoprefixer": "^10.5.4",
+    "oxlint": "^1.75.0",
+    "postcss": "^8.5.26",
+    "tailwindcss": "^3.4.19",
+    "vite": "^8.2.0"
+  }
+}

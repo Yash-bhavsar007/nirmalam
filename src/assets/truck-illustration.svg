@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" fill="none">
+  <!-- Sky background glow -->
+  <circle cx="350" cy="250" r="230" fill="#EAF7EE" />
+  
+  <!-- City Skyline -->
+  <path d="M50 320 H100 V180 H150 V240 H190 V150 H240 V320" fill="#D3EBD9" opacity="0.6" />
+  <path d="M400 320 H450 V190 H500 V230 H550 V320" fill="#D3EBD9" opacity="0.6" />
+  <circle cx="490" cy="180" r="45" fill="#58C282" opacity="0.3" />
+  <circle cx="515" cy="210" r="35" fill="#42B06D" opacity="0.4" />
+
+  <!-- Road / Ground -->
+  <rect x="0" y="420" width="600" height="80" fill="#E2E8F0" />
+  <path d="M0 420 Q300 415 600 420" stroke="#CBD5E1" stroke-width="3" fill="none" />
+
+  <!-- Green Garbage Truck -->
+  <g id="garbage-truck">
+    <!-- Back Body (Container) -->
+    <path d="M120 200 H360 L380 230 V390 H120 V200 Z" fill="#2E9E5B" />
+    <path d="M140 220 H340 V370 H140 V220 Z" fill="#25864C" />
+    <!-- Container rib lines -->
+    <line x1="180" y1="220" x2="180" y2="370" stroke="#1F7341" stroke-width="4" />
+    <line x1="230" y1="220" x2="230" y2="370" stroke="#1F7341" stroke-width="4" />
+    <line x1="280" y1="220" x2="280" y2="370" stroke="#1F7341" stroke-width="4" />
+
+    <!-- Truck Cabin -->
+    <path d="M380 230 H470 C485 230 495 240 498 255 L510 320 V390 H380 V230 Z" fill="#38B369" />
+    <!-- Windshield -->
+    <path d="M395 245 H460 L470 300 H395 V245 Z" fill="#E2F2EB" stroke="#1B773E" stroke-width="2" />
+    <!-- Driver Seat silhouette in window -->
+    <circle cx="420" cy="275" r="10" fill="#1E293B" opacity="0.7" />
+    <!-- Side mirror -->
+    <rect x="475" y="270" width="8" height="22" rx="3" fill="#1E293B" />
+    <!-- Headlight & Grille -->
+    <rect x="495" y="340" width="12" height="15" rx="3" fill="#FEF08A" stroke="#EAB308" stroke-width="1" />
+    <rect x="420" y="345" width="70" height="25" rx="3" fill="#1E293B" />
+    <line x1="430" y1="353" x2="480" y2="353" stroke="#94A3B8" stroke-width="2" />
+    <line x1="430" y1="361" x2="480" y2="361" stroke="#94A3B8" stroke-width="2" />
+
+    <!-- Wheels -->
+    <!-- Front Wheel -->
+    <circle cx="450" cy="415" r="28" fill="#1E293B" />
+    <circle cx="450" cy="415" r="14" fill="#64748B" />
+    <circle cx="450" cy="415" r="5" fill="#CBD5E1" />
+    <!-- Rear Wheels -->
+    <circle cx="180" cy="415" r="28" fill="#1E293B" />
+    <circle cx="180" cy="415" r="14" fill="#64748B" />
+    <circle cx="180" cy="415" r="5" fill="#CBD5E1" />
+    <circle cx="250" cy="415" r="28" fill="#1E293B" />
+    <circle cx="250" cy="415" r="14" fill="#64748B" />
+    <circle cx="250" cy="415" r="5" fill="#CBD5E1" />
+  </g>
+
+  <!-- Green Recycling Bin beside truck -->
+  <g id="mini-green-bin" transform="translate(365, 360)">
+    <rect x="0" y="0" width="34" height="50" rx="3" fill="#2E9E5B" />
+    <rect x="-3" y="-5" width="40" height="7" rx="2" fill="#1B773E" />
+    <circle cx="17" cy="25" r="10" fill="#FFFFFF" opacity="0.9" />
+    <path d="M17 18 L19 22 H15 Z M17 21 C20 21 22 23 22 26 M23 27 L20 29 V26 M22 28 C20 31 16 31 14 29 M12 25 L12 29 L15 27 M13 25 C13 22 15 21 17 21" stroke="#168A45" stroke-width="1.5" fill="none" />
+  </g>
+
+  <!-- Blue Recycling Bin beside green bin -->
+  <g id="mini-blue-bin" transform="translate(405, 360)">
+    <rect x="0" y="0" width="34" height="50" rx="3" fill="#0284C7" />
+    <rect x="-3" y="-5" width="40" height="7" rx="2" fill="#0369A1" />
+    <circle cx="17" cy="25" r="10" fill="#FFFFFF" opacity="0.9" />
+    <path d="M17 18 L19 22 H15 Z M17 21 C20 21 22 23 22 26 M23 27 L20 29 V26 M22 28 C20 31 16 31 14 29 M12 25 L12 29 L15 27 M13 25 C13 22 15 21 17 21" stroke="#0284C7" stroke-width="1.5" fill="none" />
+  </g>
+
+  <!-- Driver / Sanitation Worker Figure -->
+  <g id="worker-character" transform="translate(480, 290)">
+    <!-- Body & Vest -->
+    <path d="M25 45 L35 90 H15 L25 45 Z" fill="#EAB308" />
+    <rect x="18" y="45" width="14" height="40" rx="4" fill="#EAB308" />
+    <line x1="20" y1="60" x2="30" y2="60" stroke="#CBD5E1" stroke-width="3" />
+    <line x1="20" y1="70" x2="30" y2="70" stroke="#CBD5E1" stroke-width="3" />
+
+    <!-- Pants & Shoes -->
+    <rect x="18" y="85" width="6" height="38" rx="2" fill="#168A45" />
+    <rect x="26" y="85" width="6" height="38" rx="2" fill="#168A45" />
+    <ellipse cx="20" cy="123" rx="5" ry="3" fill="#0F172A" />
+    <ellipse cx="30" cy="123" rx="5" ry="3" fill="#0F172A" />
+
+    <!-- Arms -->
+    <path d="M18 50 L5 75 L12 78 L22 55 Z" fill="#EAB308" />
+    <path d="M32 50 L42 75 L36 78 L28 55 Z" fill="#EAB308" />
+    <!-- Gloves -->
+    <circle cx="7" cy="78" r="4" fill="#F97316" />
+    <circle cx="40" cy="78" r="4" fill="#F97316" />
+
+    <!-- Head & Cap -->
+    <circle cx="25" cy="30" r="10" fill="#FDBA74" />
+    <!-- Cap -->
+    <path d="M15 28 C15 20 35 20 35 28 H39 L15 28 Z" fill="#168A45" />
+    <!-- Visor -->
+    <path d="M13 28 H20" stroke="#168A45" stroke-width="3" stroke-linecap="round" />
+  </g>
+</svg>

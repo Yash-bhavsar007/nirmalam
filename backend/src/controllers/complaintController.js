@@ -1,0 +1,973 @@
+import { query } from '../config/database.js';
+import { sendSuccess, sendError } from '../utils/response.js';
+import MLService from '../services/mlService.js';
+import { hotspotService } from '../services/hotspotService.js';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsDir = path.join(__dirname, '../../uploads');
+
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Helper to format complaint row into frontend-compatible object
+export const formatComplaint = (row, timeline = []) => {
+  const formattedDate = new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  const formattedTime = new Date(row.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  // If image path is local filename, format full URL or relative static path
+  let photo = row.image || null;
+  if (photo && !photo.startsWith('http') && !photo.startsWith('data:')) {
+    photo = photo.startsWith('/') ? photo : `/${photo}`;
+  }
+
+  let proof = row.proof_image || null;
+  if (proof && !proof.startsWith('http') && !proof.startsWith('data:')) {
+    proof = proof.startsWith('/') ? proof : `/${proof}`;
+  }
+
+  const formattedTimeline = (timeline && timeline.length > 0)
+    ? timeline.map(t => ({
+        status: t.status,
+        date: `${new Date(t.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${new Date(t.created_at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}`,
+        completed: true,
+        note: t.remarks || `Status updated to ${t.status}`,
+        updatedBy: t.updater_name || 'System'
+      }))
+    : [
+        {
+          status: 'Reported',
+          date: `${formattedDate}, ${formattedTime}`,
+          completed: true,
+          note: 'Complaint submitted by citizen'
+        }
+      ];
+
+  // Parse ML Metadata
+  let mlData = row.ml_data;
+  if (typeof mlData === 'string') {
+    try {
+      mlData = JSON.parse(mlData);
+    } catch {
+      mlData = null;
+    }
+  }
+
+  const aiAnalysis = {
+    recommendation: row.ai_recommendation || mlData?.recommendation || 'ACCEPT_FOR_REVIEW',
+    summary: mlData?.summary || null,
+    category: row.ai_category || mlData?.classification?.category || row.category,
+    confidence: row.ai_confidence !== null && row.ai_confidence !== undefined
+      ? parseFloat(row.ai_confidence)
+      : (mlData?.classification?.confidence ? parseFloat((mlData.classification.confidence * 100).toFixed(1)) : null),
+    riskScore: row.ai_risk_score !== null && row.ai_risk_score !== undefined
+      ? parseFloat(row.ai_risk_score)
+      : (mlData?.risk?.score !== undefined ? parseFloat((mlData.risk.score).toFixed(2)) : 0.0),
+    riskLevel: row.ai_risk_level || mlData?.risk?.level || 'low',
+    isDuplicate: row.ai_is_duplicate !== null && row.ai_is_duplicate !== undefined
+      ? Boolean(row.ai_is_duplicate)
+      : Boolean(mlData?.duplicate_check?.is_duplicate),
+    isSpoof: row.ai_is_spoof !== null && row.ai_is_spoof !== undefined
+      ? Boolean(row.ai_is_spoof)
+      : Boolean(mlData?.anti_spoofing?.is_spoof_suspect),
+    detectedItems: mlData?.garbage_detection?.detected_items || (mlData?.garbage_detection?.detected ? 1 : 0),
+    detections: mlData?.garbage_detection?.detections || [],
+    probabilities: mlData?.classification?.probabilities || {},
+    quality: mlData?.image?.quality || 'good',
+    qualityScore: mlData?.image?.quality_score !== undefined ? mlData.image.quality_score : 1.0,
+    checks: mlData?.image?.checks || {},
+    antiSpoofing: mlData?.anti_spoofing || {},
+    duplicateCheck: mlData?.duplicate_check || {},
+    riskFactors: mlData?.risk?.risk_factors || [],
+    processingTimeMs: mlData?.processing_time_ms || 0,
+    raw: mlData
+  };
+
+  return {
+    id: row.complaint_number || `#CM${row.id}`,
+    dbId: row.id,
+    complaintNumber: row.complaint_number,
+    wasteType: row.category,
+    category: row.category,
+    title: row.title || `${row.category} Waste Report`,
+    description: row.description,
+    location: row.address,
+    address: row.address,
+    latitude: parseFloat(row.latitude) || 23.0784,
+    longitude: parseFloat(row.longitude) || 72.5081,
+    priority: row.priority || 'Medium',
+    status: row.status,
+    date: formattedDate,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at,
+    citizenId: row.citizen_code || `USR-${row.citizen_id}`,
+    citizenName: row.citizen_name || 'Citizen',
+    citizenPhone: row.citizen_phone || '',
+    citizenEmail: row.citizen_email || '',
+    assignedWorkerId: row.driver_code || (row.assigned_driver_id ? `WRK-${row.assigned_driver_id}` : null),
+    assignedWorkerName: row.driver_name || null,
+    workerPhone: row.driver_phone || null,
+    assignedDriverId: row.driver_code || (row.assigned_driver_id ? `WRK-${row.assigned_driver_id}` : null),
+    assignedDriverName: row.driver_name || null,
+    driverPhone: row.driver_phone || null,
+    vehicleNumber: row.vehicle_number || null,
+    vehicleType: row.vehicle_type || null,
+    photoUrl: photo,
+    proofUrl: proof,
+    remarks: row.remarks || '',
+    timeline: formattedTimeline,
+    aiAnalysis
+  };
+};
+
+export const createComplaint = async (req, res, next) => {
+  let tempDiskPath = null;
+  try {
+    const { wasteType, category, description, location, address, latitude, longitude, priority = 'Medium', photoUrl } = req.body;
+    const citizenId = req.user ? req.user.id : null;
+
+    const chosenCategory = (wasteType || category || '').trim();
+    if (!chosenCategory) {
+      if (req.file && req.file.path && fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch {}
+      }
+      return sendError(res, 'Waste category/topic is required and must be selected manually.', 400);
+    }
+    const chosenAddress = (location || address || '').trim() || 'Reported Location';
+    const parsedLat = (latitude !== undefined && latitude !== null && latitude !== '') ? parseFloat(latitude) : null;
+    const parsedLng = (longitude !== undefined && longitude !== null && longitude !== '') ? parseFloat(longitude) : null;
+    const chosenLat = !isNaN(parsedLat) && parsedLat !== null ? parsedLat : 23.0650;
+    const chosenLng = !isNaN(parsedLng) && parsedLng !== null ? parsedLng : 72.5100;
+
+    // Handle image file or base64 data
+    let imageBuffer = null;
+    let imageFilename = 'complaint.jpg';
+    let imageMimetype = 'image/jpeg';
+    let finalSavedPath = null;
+
+    if (req.file) {
+      tempDiskPath = req.file.path;
+      imageFilename = req.file.originalname || req.file.filename;
+      imageMimetype = req.file.mimetype || 'image/jpeg';
+      if (req.file.buffer) {
+        imageBuffer = req.file.buffer;
+      } else if (req.file.path && fs.existsSync(req.file.path)) {
+        imageBuffer = fs.readFileSync(req.file.path);
+      }
+    } else if (photoUrl && typeof photoUrl === 'string' && photoUrl.trim() !== '') {
+      const trimmed = photoUrl.trim();
+      if (trimmed.startsWith('data:image/')) {
+        try {
+          const matches = trimmed.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+          if (matches && matches.length === 3) {
+            const ext = matches[1].toLowerCase() === 'jpeg' ? 'jpg' : matches[1].toLowerCase();
+            imageFilename = `incident-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+            imageMimetype = `image/${ext}`;
+            imageBuffer = Buffer.from(matches[2], 'base64');
+          }
+        } catch (e) {
+          console.warn('Failed to parse base64 image data in createComplaint:', e.message);
+        }
+      } else if (trimmed.startsWith('/uploads/')) {
+        const localFilePath = path.join(uploadsDir, path.basename(trimmed));
+        if (fs.existsSync(localFilePath)) {
+          imageBuffer = fs.readFileSync(localFilePath);
+          imageFilename = path.basename(trimmed);
+          tempDiskPath = localFilePath;
+        }
+      }
+    }
+
+    // Waste Evidence photo is required for waste reporting
+    if (!imageBuffer || !Buffer.isBuffer(imageBuffer) || imageBuffer.length === 0) {
+      if (tempDiskPath && fs.existsSync(tempDiskPath)) {
+        try { fs.unlinkSync(tempDiskPath); } catch {}
+      }
+      return sendError(res, 'A clear waste photo is required to file a report.', 400);
+    }
+
+    // =========================================================================
+    // STEP 1: ML VALIDATION GATE (BEFORE ANY DATABASE INSERTION)
+    // =========================================================================
+    const mlResult = await MLService.predictEvidence({
+      imageBuffer,
+      filename: imageFilename,
+      mimetype: imageMimetype,
+      submissionId: 'PRE_VAL_' + Date.now(),
+      userId: citizenId,
+      latitude: chosenLat,
+      longitude: chosenLng,
+      strict: true
+    });
+
+    // Handle ML Service Failure / Offline
+    if (!mlResult || !mlResult.success || mlResult.isOfflineFallback) {
+      if (tempDiskPath && fs.existsSync(tempDiskPath)) {
+        try { fs.unlinkSync(tempDiskPath); } catch {}
+      }
+      return sendError(
+        res,
+        'AI Evidence Verification Service is temporarily unavailable. Unable to validate image. Please try again in a few moments.',
+        503
+      );
+    }
+
+    // Validate Criteria
+    const isImageInvalid = !mlResult.image?.valid || mlResult.image?.quality === 'unusable';
+    const isGarbageDetected =
+      Boolean(mlResult.garbage_detection?.detected) ||
+      (mlResult.classification?.category && mlResult.classification.category !== 'unknown') ||
+      mlResult.recommendation === 'ACCEPT_FOR_REVIEW' ||
+      mlResult.recommendation === 'FLAG_FOR_REVIEW';
+    const isDuplicate = Boolean(mlResult.duplicate_check?.is_duplicate);
+    const isSpoof = Boolean(mlResult.anti_spoofing?.is_spoof_suspect);
+
+    const isRejected =
+      isImageInvalid ||
+      isDuplicate ||
+      isSpoof ||
+      (!isGarbageDetected && mlResult.recommendation === 'REJECT_INVALID_IMAGE');
+
+    // IF REJECTED: DO NOT INSERT TO DATABASE, CLEAN UP ORPHANED FILE, RETURN 422
+    if (isRejected) {
+      if (tempDiskPath && fs.existsSync(tempDiskPath)) {
+        try { fs.unlinkSync(tempDiskPath); } catch {}
+      }
+
+      let rejectionReason = mlResult.summary || 'Uploaded photo does not meet waste evidence verification criteria.';
+      if (isDuplicate) {
+        rejectionReason = 'Duplicate photo detected: This photo has already been submitted previously. Please take a fresh photo of the waste.';
+      } else if (isSpoof) {
+        rejectionReason = 'Suspicious image detected: Photos of computer/phone screens or screenshots are not allowed. Please take a live camera photo of the actual waste.';
+      } else if (!isGarbageDetected) {
+        rejectionReason = 'No waste or garbage detected in the photo. Please upload a clear photo showing the waste.';
+      } else if (isImageInvalid) {
+        rejectionReason = 'Image quality is too dark, blurry, or corrupted. Please capture a clear, well-lit photo.';
+      }
+
+      return res.status(422).json({
+        success: false,
+        code: 'IMAGE_VALIDATION_REJECTED',
+        message: rejectionReason,
+        recommendation: mlResult.recommendation || 'REJECT_INVALID_IMAGE',
+        riskFactors: mlResult.risk?.risk_factors || [],
+        mlData: mlResult
+      });
+    }
+
+    // =========================================================================
+    // STEP 2: IMAGE PASSED VALIDATION -> STORE FILE PERMANENTLY & PROCEED TO DB
+    // =========================================================================
+    if (req.file) {
+      finalSavedPath = `/uploads/${req.file.filename}`;
+    } else if (imageBuffer) {
+      const ext = imageFilename.split('.').pop() || 'jpg';
+      const finalFilename = `waste-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext}`;
+      const finalFilePath = path.join(uploadsDir, finalFilename);
+      fs.writeFileSync(finalFilePath, imageBuffer);
+      finalSavedPath = `/uploads/${finalFilename}`;
+    }
+
+    // Auto-generate Complaint Number #CM<YEAR><000X>
+    const year = new Date().getFullYear();
+    const countRes = await query(`SELECT COUNT(*) FROM complaints`);
+    const nextNum = String(parseInt(countRes.rows[0].count, 10) + 1).padStart(4, '0');
+    const complaintNumber = `#CM${year}${nextNum}`;
+
+    const aiRecommendation = mlResult.recommendation || 'ACCEPT_FOR_REVIEW';
+    const aiCategory = mlResult.classification?.category || chosenCategory;
+    const aiConfidence = mlResult.classification?.confidence !== undefined
+      ? parseFloat((mlResult.classification.confidence * 100).toFixed(2))
+      : null;
+    const aiRiskScore = mlResult.risk?.score !== undefined
+      ? parseFloat((mlResult.risk.score).toFixed(2))
+      : 0.0;
+    const aiRiskLevel = mlResult.risk?.level || 'low';
+
+    // Insert Complaint with validated ML metadata
+    const insertRes = await query(`
+      INSERT INTO complaints (
+        complaint_number, citizen_id, title, description, category, priority, image, latitude, longitude, address, status,
+        ml_data, ai_recommendation, ai_category, ai_confidence, ai_risk_score, ai_risk_level, ai_is_duplicate, ai_is_spoof
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Pending', $11, $12, $13, $14, $15, $16, $17, $18)
+      RETURNING id, complaint_number, citizen_id, title, description, category, priority, image, latitude, longitude, address, status, created_at,
+                ml_data, ai_recommendation, ai_category, ai_confidence, ai_risk_score, ai_risk_level, ai_is_duplicate, ai_is_spoof
+    `, [
+      complaintNumber, citizenId, `${chosenCategory} Waste Report`, description, chosenCategory, priority, finalSavedPath, chosenLat, chosenLng, chosenAddress,
+      JSON.stringify(mlResult),
+      aiRecommendation,
+      aiCategory,
+      aiConfidence,
+      aiRiskScore,
+      aiRiskLevel,
+      false,
+      false
+    ]);
+
+    const newComplaint = insertRes.rows[0];
+
+    // Insert initial status history
+    const initialRemark = mlResult.summary
+      ? `Complaint logged & AI-verified (${aiCategory}, ${aiConfidence ? `${Math.round(aiConfidence)}%` : 'verified'}). Queued for collector review.`
+      : 'Complaint submitted by citizen and passed AI verification.';
+
+    await query(`
+      INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+      VALUES ($1, 'Reported', $2, $3)
+    `, [newComplaint.id, initialRemark, citizenId]);
+
+    // Send notifications
+    if (citizenId) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type)
+        VALUES ($1, 'Complaint Registered & AI Verified', $2, 'complaint_created')
+      `, [citizenId, `Your complaint ${complaintNumber} has passed AI verification and is queued for collector review.`]);
+    }
+
+    // Notify admins
+    const admins = await query(`SELECT id FROM users WHERE role = 'admin'`);
+    for (const admin of admins.rows) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type)
+        VALUES ($1, 'New Citizen Complaint', $2, 'alert')
+      `, [admin.id, `New ${priority} priority ${chosenCategory} complaint lodged at ${chosenAddress}.`]);
+    }
+
+    // Get full joined record
+    const fullRes = await query(`
+      SELECT c.*, 
+             u.user_code AS citizen_code, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email
+      FROM complaints c
+      LEFT JOIN users u ON c.citizen_id = u.id
+      WHERE c.id = $1
+    `, [newComplaint.id]);
+
+    const formatted = formatComplaint(fullRes.rows[0]);
+
+    // Asynchronously forward real-time incident event to Hotspot Predictor
+    if (chosenLat && chosenLng) {
+      hotspotService.forwardRealtimeEvent({
+        event_id: newComplaint.complaint_number || newComplaint.id,
+        timestamp: newComplaint.created_at,
+        latitude: chosenLat,
+        longitude: chosenLng,
+        event_type: 'overflow_report',
+        waste_amount_kg: 15.0,
+        status: 'pending'
+      }).catch(() => {});
+    }
+
+    return sendSuccess(res, formatted, 'Complaint submitted successfully', 201);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getAllComplaints = async (req, res, next) => {
+  try {
+    const { status, category, priority, search } = req.query;
+
+    let sql = `
+      SELECT c.*, 
+             u.user_code AS citizen_code, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email,
+             d.driver_code, d.vehicle_number, d.vehicle_type,
+             du.name AS driver_name, du.phone AS driver_phone
+      FROM complaints c
+      LEFT JOIN users u ON c.citizen_id = u.id
+      LEFT JOIN drivers d ON c.assigned_driver_id = d.id
+      LEFT JOIN users du ON d.user_id = du.id
+      WHERE 1=1
+    `;
+
+    const params = [];
+
+    if (status && status !== 'All') {
+      params.push(status);
+      sql += ` AND LOWER(c.status) = LOWER($${params.length})`;
+    }
+
+    if (category && category !== 'All') {
+      params.push(category);
+      sql += ` AND LOWER(c.category) = LOWER($${params.length})`;
+    }
+
+    if (priority && priority !== 'All') {
+      params.push(priority);
+      sql += ` AND LOWER(c.priority) = LOWER($${params.length})`;
+    }
+
+    if (search) {
+      params.push(`%${search}%`);
+      sql += ` AND (
+        c.complaint_number ILIKE $${params.length} OR
+        c.description ILIKE $${params.length} OR
+        c.address ILIKE $${params.length} OR
+        c.category ILIKE $${params.length} OR
+        u.name ILIKE $${params.length} OR
+        du.name ILIKE $${params.length}
+      )`;
+    }
+
+    sql += ` ORDER BY c.created_at DESC`;
+
+    const complaintsRes = await query(sql, params);
+
+    // Get timelines for all complaints
+    const historyRes = await query(`
+      SELECT h.*, u.name AS updater_name
+      FROM complaint_status_history h
+      LEFT JOIN users u ON h.updated_by = u.id
+      ORDER BY h.created_at ASC
+    `);
+
+    const historyMap = {};
+    historyRes.rows.forEach(h => {
+      if (!historyMap[h.complaint_id]) historyMap[h.complaint_id] = [];
+      historyMap[h.complaint_id].push(h);
+    });
+
+    const result = complaintsRes.rows.map(row => formatComplaint(row, historyMap[row.id] || []));
+
+    return sendSuccess(res, result, 'Complaints retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getMyComplaints = async (req, res, next) => {
+  try {
+    const user = req.user;
+    let sql = '';
+    let params = [];
+
+    if (user.role === 'citizen') {
+      sql = `
+        SELECT c.*, 
+               u.user_code AS citizen_code, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email,
+               d.driver_code, d.vehicle_number, d.vehicle_type,
+               du.name AS driver_name, du.phone AS driver_phone
+        FROM complaints c
+        LEFT JOIN users u ON c.citizen_id = u.id
+        LEFT JOIN drivers d ON c.assigned_driver_id = d.id
+        LEFT JOIN users du ON d.user_id = du.id
+        WHERE c.citizen_id = $1
+        ORDER BY c.created_at DESC
+      `;
+      params = [user.id];
+    } else if (user.role === 'driver' || user.role === 'sanitation_worker') {
+      sql = `
+        SELECT c.*, 
+               u.user_code AS citizen_code, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email,
+               d.driver_code, d.vehicle_number, d.vehicle_type,
+               du.name AS driver_name, du.phone AS driver_phone
+        FROM complaints c
+        LEFT JOIN users u ON c.citizen_id = u.id
+        LEFT JOIN drivers d ON c.assigned_driver_id = d.id
+        LEFT JOIN users du ON d.user_id = du.id
+        WHERE d.user_id = $1 OR c.assigned_driver_id = $1
+        ORDER BY c.created_at DESC
+      `;
+      params = [user.id];
+    } else {
+      // Admin sees all
+      return getAllComplaints(req, res, next);
+    }
+
+    const complaintsRes = await query(sql, params);
+
+    const historyRes = await query(`
+      SELECT h.*, u.name AS updater_name
+      FROM complaint_status_history h
+      LEFT JOIN users u ON h.updated_by = u.id
+      ORDER BY h.created_at ASC
+    `);
+
+    const historyMap = {};
+    historyRes.rows.forEach(h => {
+      if (!historyMap[h.complaint_id]) historyMap[h.complaint_id] = [];
+      historyMap[h.complaint_id].push(h);
+    });
+
+    const result = complaintsRes.rows.map(row => formatComplaint(row, historyMap[row.id] || []));
+    return sendSuccess(res, result, 'My complaints retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getComplaintById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+
+    const complaintRes = await query(`
+      SELECT c.*, 
+             u.user_code AS citizen_code, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email,
+             d.driver_code, d.vehicle_number, d.vehicle_type,
+             du.name AS driver_name, du.phone AS driver_phone
+      FROM complaints c
+      LEFT JOIN users u ON c.citizen_id = u.id
+      LEFT JOIN drivers d ON c.assigned_driver_id = d.id
+      LEFT JOIN users du ON d.user_id = du.id
+      WHERE c.complaint_number ILIKE $1 
+         OR c.complaint_number ILIKE $2
+         OR c.complaint_number ILIKE $3
+         OR CAST(c.id AS TEXT) = $1
+    `, [cleanId, withHash, withoutHash]);
+
+    if (complaintRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found`, 404);
+    }
+
+    const row = complaintRes.rows[0];
+
+    // Fetch history
+    const historyRes = await query(`
+      SELECT h.*, u.name AS updater_name
+      FROM complaint_status_history h
+      LEFT JOIN users u ON h.updated_by = u.id
+      WHERE h.complaint_id = $1
+      ORDER BY h.created_at ASC
+    `, [row.id]);
+
+    const formatted = formatComplaint(row, historyRes.rows);
+    return sendSuccess(res, formatted, 'Complaint retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getComplaintHistory = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+
+    const complaintRes = await query(`
+      SELECT id FROM complaints 
+      WHERE complaint_number ILIKE $1 
+         OR complaint_number ILIKE $2 
+         OR complaint_number ILIKE $3 
+         OR CAST(id AS TEXT) = $1
+    `, [cleanId, withHash, withoutHash]);
+
+    if (complaintRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found`, 404);
+    }
+
+    const historyRes = await query(`
+      SELECT h.*, u.name AS updater_name
+      FROM complaint_status_history h
+      LEFT JOIN users u ON h.updated_by = u.id
+      WHERE h.complaint_id = $1
+      ORDER BY h.created_at ASC
+    `, [complaintRes.rows[0].id]);
+
+    return sendSuccess(res, historyRes.rows, 'Complaint history retrieved');
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateComplaintStatus = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+    const { status, remarks, proofUrl } = req.body;
+    const updaterId = req.user ? req.user.id : null;
+
+    let proofImage = proofUrl || null;
+    if (req.file) {
+      proofImage = `/uploads/${req.file.filename}`;
+    }
+
+    const complaintRes = await query(`
+      SELECT id, complaint_number, citizen_id, assigned_driver_id, status FROM complaints 
+      WHERE complaint_number ILIKE $1 
+         OR complaint_number ILIKE $2 
+         OR complaint_number ILIKE $3 
+         OR CAST(id AS TEXT) = $1
+    `, [cleanId, withHash, withoutHash]);
+
+    if (complaintRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found`, 404);
+    }
+
+    const complaint = complaintRes.rows[0];
+
+    // Normalize mapped status
+    let dbStatus = status;
+    if (status === 'Resolved' || status === 'Waste Collected' || status === 'Completed') {
+      dbStatus = 'Completed';
+    } else if (status === 'On the Way' || status === 'On The Way' || status === 'Accepted' || status === 'In Progress') {
+      dbStatus = 'In Progress';
+    }
+
+    const resolvedAt = (dbStatus === 'Completed') ? new Date().toISOString() : null;
+
+    // Update complaint
+    await query(`
+      UPDATE complaints 
+      SET status = $1, 
+          remarks = COALESCE($2, remarks),
+          proof_image = COALESCE($3, proof_image),
+          resolved_at = COALESCE($4, resolved_at),
+          updated_at = NOW()
+      WHERE id = $5
+    `, [dbStatus, remarks, proofImage, resolvedAt, complaint.id]);
+
+    // Insert history
+    await query(`
+      INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+      VALUES ($1, $2, $3, $4)
+    `, [complaint.id, status, remarks || `Status updated to ${status}`, updaterId]);
+
+    // Update driver task status
+    await query(`
+      UPDATE driver_tasks 
+      SET task_status = $1, 
+          completed_at = $2, 
+          remarks = COALESCE($3, remarks)
+      WHERE complaint_id = $4
+    `, [status, resolvedAt, remarks, complaint.id]);
+
+    // Update worker task counters in drivers table
+    if (complaint.assigned_driver_id) {
+      if (dbStatus === 'Completed') {
+        await query(`
+          UPDATE drivers 
+          SET completed_tasks = completed_tasks + 1,
+              active_tasks = GREATEST(0, active_tasks - 1),
+              updated_at = NOW()
+          WHERE id = $1 OR user_id = $1
+        `, [complaint.assigned_driver_id]);
+      }
+    }
+
+    // Send notification to citizen
+    if (complaint.citizen_id) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type)
+        VALUES ($1, 'Complaint Status Update', $2, 'status_updated')
+      `, [complaint.citizen_id, `Your complaint ${complaint.complaint_number} status is now: ${status}.`]);
+    }
+
+    // If complaint resolved/completed, forward collection event to Hotspot Predictor
+    if (dbStatus === 'Completed') {
+      query('SELECT latitude, longitude FROM complaints WHERE id = $1', [complaint.id])
+        .then(locRes => {
+          if (locRes.rows.length > 0 && locRes.rows[0].latitude && locRes.rows[0].longitude) {
+            hotspotService.forwardRealtimeEvent({
+              event_id: `COL_${complaint.id}`,
+              timestamp: new Date().toISOString(),
+              latitude: parseFloat(locRes.rows[0].latitude),
+              longitude: parseFloat(locRes.rows[0].longitude),
+              event_type: 'collection',
+              waste_amount_kg: 0.0,
+              status: 'resolved'
+            }).catch(() => {});
+          }
+        }).catch(() => {});
+    }
+
+    // Fetch updated complaint
+    return getComplaintById(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const assignDriver = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+    const targetWorkerId = req.body.workerId || req.body.driverId;
+    const adminId = req.user ? req.user.id : null;
+
+    if (!targetWorkerId) {
+      return sendError(res, 'Sanitation Worker ID is required for assignment', 400);
+    }
+
+    // Find complaint
+    const complaintRes = await query(`
+      SELECT id, complaint_number, citizen_id FROM complaints 
+      WHERE complaint_number ILIKE $1 
+         OR complaint_number ILIKE $2 
+         OR complaint_number ILIKE $3 
+         OR CAST(id AS TEXT) = $1
+    `, [cleanId, withHash, withoutHash]);
+
+    if (complaintRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found`, 404);
+    }
+    const complaint = complaintRes.rows[0];
+
+    // Find sanitation worker
+    const driverRes = await query(`
+      SELECT d.*, u.name AS driver_name, u.id AS driver_user_id
+      FROM drivers d
+      LEFT JOIN users u ON d.user_id = u.id
+      WHERE d.driver_code ILIKE $1 
+         OR CAST(d.id AS TEXT) = $1 
+         OR CAST(d.user_id AS TEXT) = $1
+    `, [targetWorkerId]);
+
+    if (driverRes.rows.length === 0) {
+      return sendError(res, 'Sanitation Worker not found', 404);
+    }
+    const driver = driverRes.rows[0];
+
+    // Update complaint
+    await query(`
+      UPDATE complaints 
+      SET assigned_driver_id = $1, 
+          status = 'In Progress', 
+          updated_at = NOW()
+      WHERE id = $2
+    `, [driver.id, complaint.id]);
+
+    // Insert history
+    await query(`
+      INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+      VALUES ($1, 'Admin Reviewed', 'Verified and approved by Administrator', $2)
+    `, [complaint.id, adminId]);
+
+    await query(`
+      INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+      VALUES ($1, 'Sanitation Worker Assigned', $2, $3)
+    `, [complaint.id, `Task assigned to Sanitation Worker ${driver.driver_name}`, adminId]);
+
+    // Create / Update driver_tasks
+    await query(`DELETE FROM driver_tasks WHERE complaint_id = $1`, [complaint.id]);
+    await query(`
+      INSERT INTO driver_tasks (complaint_id, driver_id, assigned_by, task_status, remarks)
+      VALUES ($1, $2, $3, 'Assigned', $4)
+    `, [complaint.id, driver.id, adminId, `Assigned by Municipal Admin for cleaning`]);
+
+    // Increment active_tasks counter for driver
+    await query(`
+      UPDATE drivers 
+      SET active_tasks = active_tasks + 1, updated_at = NOW() 
+      WHERE id = $1
+    `, [driver.id]);
+
+    // Notifications
+    if (complaint.citizen_id) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type)
+        VALUES ($1, 'Sanitation Worker Assigned', $2, 'complaint_assigned')
+      `, [complaint.citizen_id, `Sanitation Worker ${driver.driver_name} has been assigned to your complaint ${complaint.complaint_number}.`]);
+    }
+
+    if (driver.driver_user_id) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type)
+        VALUES ($1, 'New Cleaning Task Assigned', $2, 'task_assigned')
+      `, [driver.driver_user_id, `You have been assigned new cleaning task ${complaint.complaint_number}.`]);
+    }
+
+    req.params.id = complaint.complaint_number;
+    return getComplaintById(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const assignWorker = assignDriver;
+
+export const unassignWorker = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+    const adminId = req.user ? req.user.id : null;
+
+    // Find complaint
+    const complaintRes = await query(`
+      SELECT id, complaint_number, citizen_id, assigned_driver_id FROM complaints 
+      WHERE complaint_number ILIKE $1 
+         OR complaint_number ILIKE $2 
+         OR complaint_number ILIKE $3 
+         OR CAST(id AS TEXT) = $1
+    `, [cleanId, withHash, withoutHash]);
+
+    if (complaintRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found`, 404);
+    }
+    const complaint = complaintRes.rows[0];
+
+    // Decrement active_tasks counter for previously assigned driver
+    if (complaint.assigned_driver_id) {
+      await query(`
+        UPDATE drivers 
+        SET active_tasks = GREATEST(0, active_tasks - 1), updated_at = NOW() 
+        WHERE id = $1
+      `, [complaint.assigned_driver_id]);
+    }
+
+    // Reset complaint to Pending
+    await query(`
+      UPDATE complaints 
+      SET assigned_driver_id = NULL, 
+          status = 'Pending', 
+          updated_at = NOW()
+      WHERE id = $1
+    `, [complaint.id]);
+
+    // Clear active driver tasks
+    await query(`DELETE FROM driver_tasks WHERE complaint_id = $1`, [complaint.id]);
+
+    // Record history
+    await query(`
+      INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+      VALUES ($1, 'Assignment Removed', 'Sanitation worker unassigned by Administrator; complaint returned to Pending pool', $2)
+    `, [complaint.id, adminId]);
+
+    req.params.id = complaint.complaint_number;
+    return getComplaintById(req, res, next);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const unassignDriver = unassignWorker;
+
+export const batchAssignWorker = async (req, res, next) => {
+  try {
+    const { complaintIds, workerId } = req.body;
+    const adminId = req.user ? req.user.id : null;
+
+    if (!Array.isArray(complaintIds) || complaintIds.length === 0) {
+      return sendError(res, 'Please select at least one complaint to assign', 400);
+    }
+    if (!workerId) {
+      return sendError(res, 'Sanitation Worker ID is required for batch assignment', 400);
+    }
+
+    // Find worker
+    const driverRes = await query(`
+      SELECT d.*, u.name AS driver_name, u.id AS driver_user_id
+      FROM drivers d
+      LEFT JOIN users u ON d.user_id = u.id
+      WHERE d.driver_code ILIKE $1 
+         OR CAST(d.id AS TEXT) = $1 
+         OR CAST(d.user_id AS TEXT) = $1
+    `, [String(workerId).trim()]);
+
+    if (driverRes.rows.length === 0) {
+      return sendError(res, 'Sanitation Worker not found', 404);
+    }
+    const driver = driverRes.rows[0];
+
+    let assignedCount = 0;
+
+    for (const rawId of complaintIds) {
+      const cleanId = String(rawId).trim();
+      const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+      const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+
+      const compRes = await query(`
+        SELECT id, complaint_number, citizen_id FROM complaints 
+        WHERE complaint_number ILIKE $1 
+           OR complaint_number ILIKE $2 
+           OR complaint_number ILIKE $3 
+           OR CAST(id AS TEXT) = $1
+      `, [cleanId, withHash, withoutHash]);
+
+      if (compRes.rows.length > 0) {
+        const complaint = compRes.rows[0];
+
+        // Update complaint
+        await query(`
+          UPDATE complaints 
+          SET assigned_driver_id = $1, 
+              status = 'In Progress', 
+              updated_at = NOW()
+          WHERE id = $2
+        `, [driver.id, complaint.id]);
+
+        // Insert history
+        await query(`
+          INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+          VALUES ($1, 'Sanitation Worker Assigned', $2, $3)
+        `, [complaint.id, `Task assigned to Sanitation Worker ${driver.driver_name}`, adminId]);
+
+        // Refresh driver_tasks
+        await query(`DELETE FROM driver_tasks WHERE complaint_id = $1`, [complaint.id]);
+        await query(`
+          INSERT INTO driver_tasks (complaint_id, driver_id, assigned_by, task_status, remarks)
+          VALUES ($1, $2, $3, 'Assigned', $4)
+        `, [complaint.id, driver.id, adminId, 'Assigned by Municipal Admin for cleaning']);
+
+        assignedCount++;
+      }
+    }
+
+    if (driver.driver_user_id) {
+      await query(`
+        INSERT INTO notifications (user_id, title, message, type, priority, action_url)
+        VALUES ($1, 'New Tasks Assigned', $2, 'task_assigned', 'High', '/worker/tasks')
+      `, [driver.driver_user_id, `${assignedCount} new cleaning tasks have been assigned to you.`]);
+    }
+
+    return sendSuccess(res, {
+      assignedCount,
+      workerName: driver.driver_name,
+      workerCode: driver.driver_code
+    }, `Successfully assigned ${assignedCount} complaints to ${driver.driver_name}!`);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const deleteComplaint = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const cleanId = (id || '').trim();
+    const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
+    const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
+
+    let deleteRes;
+    if (req.user.role === 'admin') {
+      deleteRes = await query(`
+        DELETE FROM complaints 
+        WHERE complaint_number ILIKE $1 
+           OR complaint_number ILIKE $2 
+           OR complaint_number ILIKE $3 
+           OR CAST(id AS TEXT) = $1
+        RETURNING id
+      `, [cleanId, withHash, withoutHash]);
+    } else {
+      deleteRes = await query(`
+        DELETE FROM complaints 
+        WHERE (complaint_number ILIKE $1 
+           OR complaint_number ILIKE $2 
+           OR complaint_number ILIKE $3 
+           OR CAST(id AS TEXT) = $1)
+          AND citizen_id = $4
+        RETURNING id
+      `, [cleanId, withHash, withoutHash, req.user.id]);
+    }
+
+    if (deleteRes.rows.length === 0) {
+      return sendError(res, `Complaint ${cleanId} not found or you do not have permission to delete it`, 404);
+    }
+
+    return sendSuccess(res, true, 'Complaint deleted successfully');
+  } catch (error) {
+    next(error);
+  }
+};

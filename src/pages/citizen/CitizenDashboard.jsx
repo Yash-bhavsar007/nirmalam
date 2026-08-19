@@ -1,0 +1,691 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
+import { useLanguage } from '../../context/LanguageContext';
+import { complaintService } from '../../services/complaintService';
+import { hotspotService } from '../../services/hotspotService';
+import { WASTE_CATEGORIES } from '../../data/wasteCategories';
+import StatCard from '../../components/StatCard';
+import StatusBadge from '../../components/StatusBadge';
+import ComplaintDetailsModal from '../../components/ComplaintDetailsModal';
+import CameraCaptureModal from '../../components/CameraCaptureModal';
+import LocationPreviewCard from '../../components/LocationPreviewCard';
+import Loading from '../../components/Loading';
+import {
+  FileText,
+  Clock,
+  RotateCw,
+  CheckCircle2,
+  Camera,
+  Trash2,
+  Upload,
+  Flame
+} from 'lucide-react';
+import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
+
+import { getCurrentLocation, reverseGeocode, searchAddress } from '../../utils/geoUtils';
+
+const CitizenDashboard = () => {
+  const { user } = useAuth();
+  const { showToast } = useToast();
+  const { t } = useLanguage();
+  const navigate = useNavigate();
+
+  const [complaints, setComplaints] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedComplaint, setSelectedComplaint] = useState(null);
+
+  // Hotspot prediction state
+  const [hotspotSummary, setHotspotSummary] = useState({
+    totalHotspots: 0,
+    highRisk: 0,
+    mediumRisk: 0,
+    lowRisk: 0,
+    lastUpdated: new Date().toISOString()
+  });
+  const [hotspotsList, setHotspotsList] = useState([]);
+
+  // Quick report form state
+  const [wasteType, setWasteType] = useState('');
+  const [description, setDescription] = useState('');
+  const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState(null);
+  const [longitude, setLongitude] = useState(null);
+  const [locationAccuracy, setLocationAccuracy] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [locating, setLocating] = useState(false);
+
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [photoName, setPhotoName] = useState('');
+  const [autoDetected, setAutoDetected] = useState(false);
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [citizenComplaints, summaryData, hotspotsData] = await Promise.allSettled([
+        complaintService.getComplaintsByCitizen(),
+        hotspotService.getHotspotSummary(),
+        hotspotService.getHotspots()
+      ]);
+
+      if (citizenComplaints.status === 'fulfilled') {
+        setComplaints(Array.isArray(citizenComplaints.value) ? citizenComplaints.value : []);
+      }
+      if (summaryData.status === 'fulfilled' && summaryData.value) {
+        setHotspotSummary(summaryData.value);
+      }
+      if (hotspotsData.status === 'fulfilled' && hotspotsData.value) {
+        setHotspotsList(Array.isArray(hotspotsData.value.hotspots) ? hotspotsData.value.hotspots : []);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // Periodic polling for real-time hotspot updates without full page reloads
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const [sum, hts] = await Promise.all([
+          hotspotService.getHotspotSummary(),
+          hotspotService.getHotspots()
+        ]);
+        if (sum) setHotspotSummary(sum);
+        if (hts?.hotspots) setHotspotsList(hts.hotspots);
+      } catch {}
+    }, 25000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const detectLocation = useCallback(async (isFromPhoto = false, isAutoMount = false) => {
+    setLocating(true);
+    if (isFromPhoto) {
+      showToast('📍 Auto-detecting GPS coordinates from photo capture...', 'info', 2000);
+    } else if (!isAutoMount) {
+      showToast('📍 Scanning high-precision GPS coordinates...', 'info', 1500);
+    }
+
+    try {
+      const pos = await getCurrentLocation({
+        highAccuracyTimeout: 6000,
+        standardTimeout: 8000,
+        allowIPFallback: true
+      });
+
+      const lat = pos.latitude;
+      const lng = pos.longitude;
+      const acc = pos.accuracy;
+
+      let placeName = await reverseGeocode(lat, lng);
+      if (!placeName) {
+        placeName = pos.address || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      }
+
+      setLatitude(lat);
+      setLongitude(lng);
+      setLocation(placeName);
+      setLocationAccuracy(acc);
+      setAutoDetected(true);
+
+      if (!isAutoMount) {
+        if (acc > 500) {
+          showToast(`📍 Detected Area: ${placeName}. Drag the pin or search your street to fine-tune.`, 'info', 4500);
+        } else {
+          showToast(`📍 GPS Locked: ${placeName} (±${acc}m)`, 'success');
+        }
+      }
+    } catch (err) {
+      if (!isAutoMount) {
+        showToast(`📍 ${err.message}`, 'warning', 4500);
+      }
+    } finally {
+      setLocating(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadData();
+    // Auto-detect citizen's real device location on mount
+    detectLocation(false, true);
+  }, [user, loadData, detectLocation]);
+
+  // Statistics calculation directly from PostgreSQL data
+  const total = complaints.length;
+  const pending = complaints.filter(c => c.status === 'Pending').length;
+  const inProgress = complaints.filter(c => c.status === 'In Progress' || c.status === 'Assigned').length;
+  const completed = complaints.filter(c => c.status === 'Completed' || c.status === 'Resolved').length;
+
+  const chartData = [
+    { name: 'Pending', value: pending, color: '#EA580C' },
+    { name: 'In Progress', value: inProgress, color: '#0284C7' },
+    { name: 'Completed', value: completed, color: '#168A45' }
+  ];
+
+  const handleLocationChange = ({ latitude: newLat, longitude: newLng, location: newLoc, accuracy: newAcc }) => {
+    setLatitude(parseFloat(newLat));
+    setLongitude(parseFloat(newLng));
+    setLocation(newLoc);
+    if (newAcc) setLocationAccuracy(newAcc);
+    setAutoDetected(true);
+    showToast(`📍 Pin updated: ${newLoc}`, 'info');
+  };
+
+  const handleCameraCapture = ({ previewUrl, file, location: locData }) => {
+    setPhotoFile(file);
+    setPhotoUrl(previewUrl);
+    setPhotoName(file?.name || 'live-camera-capture.jpg');
+    if (locData) {
+      setLatitude(locData.latitude);
+      setLongitude(locData.longitude);
+      setLocation(locData.address);
+      setLocationAccuracy(locData.accuracy);
+      setAutoDetected(true);
+      showToast(`📸 Photo captured & GPS location tagged: ${locData.address}`, 'success');
+    } else {
+      showToast('📸 Live photo captured successfully!', 'success');
+      detectLocation(true);
+    }
+  };
+
+  const handleFileUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setPhotoFile(file);
+      setPhotoName(file.name || 'uploaded-test-file.jpg');
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoUrl(reader.result);
+        showToast('📁 Test photo uploaded successfully!', 'success');
+        detectLocation(true);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoFile(null);
+    setPhotoUrl('');
+    setPhotoName('');
+  };
+
+  const handleQuickSubmit = async (e) => {
+    e.preventDefault();
+    if (!wasteType) {
+      showToast('Please select a waste type', 'error');
+      return;
+    }
+    if (!description.trim()) {
+      showToast('Please enter a description', 'error');
+      return;
+    }
+
+    const trimmedLoc = (location || '').trim();
+    if (!trimmedLoc && (!latitude || !longitude)) {
+      showToast('Please provide an incident location or pick on the map', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let finalLat = latitude ? parseFloat(latitude) : null;
+      let finalLng = longitude ? parseFloat(longitude) : null;
+      let finalLoc = trimmedLoc;
+
+      // If address is typed but coordinates not picked, attempt forward geocoding
+      if ((!finalLat || !finalLng) && trimmedLoc) {
+        try {
+          const geoResults = await searchAddress(trimmedLoc);
+          if (geoResults && geoResults.length > 0) {
+            finalLat = geoResults[0].latitude;
+            finalLng = geoResults[0].longitude;
+          }
+        } catch {
+          // Continue with location string
+        }
+      }
+
+      const newComp = await complaintService.createComplaint({
+        wasteType,
+        description,
+        location: finalLoc || (finalLat && finalLng ? `${finalLat.toFixed(5)}, ${finalLng.toFixed(5)}` : 'Reported Location'),
+        priority: 'Medium',
+        latitude: finalLat,
+        longitude: finalLng,
+        imageFile: photoFile || photoUrl || undefined
+      });
+
+      showToast(`Complaint ${newComp.id} registered successfully!`, 'success');
+      setWasteType('');
+      setDescription('');
+      handleRemovePhoto();
+      await loadData();
+      navigate('/citizen/my-complaints');
+    } catch (err) {
+      showToast(err.message || 'Failed to submit report', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return <Loading text="Loading citizen dashboard telemetry..." />;
+  }
+
+  return (
+    <div className="space-y-6">
+      
+      {/* 1. TOP STATISTIC CARDS (Screenshot 3) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <StatCard
+          title={t('citizen.totalReports', 'Total Complaints')}
+          value={total}
+          icon={FileText}
+          color="green"
+        />
+        <StatCard
+          title={t('citizen.pending', 'Pending')}
+          value={pending}
+          icon={Clock}
+          color="orange"
+        />
+        <StatCard
+          title={t('citizen.inProgress', 'In Progress')}
+          value={inProgress}
+          icon={RotateCw}
+          color="blue"
+        />
+        <StatCard
+          title={t('citizen.resolved', 'Completed')}
+          value={completed}
+          icon={CheckCircle2}
+          color="green"
+        />
+      </div>
+
+      {/* 2. TWO COLUMN LAYOUT (Screenshot 3) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        {/* Left Column: Report New Waste Form */}
+        <div className="lg:col-span-6 bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
+          <h2 className="text-base font-bold text-slate-800 mb-4 tracking-tight">
+            {t('citizen.quickReport', 'Report New Waste')}
+          </h2>
+
+          <form onSubmit={handleQuickSubmit} className="space-y-4">
+            {/* Waste Type */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {t('citizen.wasteType', 'Garbage Category & Type')}
+              </label>
+              <select
+                value={wasteType}
+                onChange={(e) => setWasteType(e.target.value)}
+                required
+                className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800 bg-white"
+              >
+                <option value="">-- {t('common.select', 'Select Garbage Category & Type')} --</option>
+                {WASTE_CATEGORIES.map((cat) => (
+                  <optgroup
+                    key={cat.groupId}
+                    label={t(`wasteGroups.${cat.groupId}`, cat.groupName)}
+                    className="font-semibold text-slate-900 bg-slate-50"
+                  >
+                    {cat.types.map((type) => (
+                      <option key={type.id} value={type.id} className="py-1 text-slate-700 bg-white">
+                        {t(`wasteTypes.${type.id}`, type.name)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+
+            {/* Description */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {t('citizen.description', 'Description')}
+              </label>
+              <textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder={t('citizen.descriptionPlaceholder', 'Enter description')}
+                required
+                className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800 resize-none"
+              />
+            </div>
+
+            {/* Photo Capture & Upload Section */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {t('citizen.uploadPhoto', 'Waste Photo')}
+              </label>
+
+              {!photoUrl ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Option 1: Live Camera */}
+                  <button
+                    type="button"
+                    onClick={() => setCameraModalOpen(true)}
+                    className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-[#168A45] border border-emerald-300 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer group"
+                  >
+                    <Camera className="w-4 h-4 text-[#168A45] group-hover:scale-110 transition-transform" />
+                    <span>{t('citizen.takePhoto', 'Take Photo')}</span>
+                  </button>
+
+                  {/* Option 2: Upload File */}
+                  <label
+                    htmlFor="citizen-waste-photo-upload"
+                    className="cursor-pointer py-2.5 px-3 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-[8px] text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Upload className="w-4 h-4 text-slate-500" />
+                    <span>{t('citizen.uploadPhoto', 'Upload Image')}</span>
+                    <input
+                      id="citizen-waste-photo-upload"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleFileUpload}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="p-3 bg-emerald-50/50 rounded-[10px] border border-emerald-200/80 flex items-center justify-between gap-3 animate-in fade-in">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={photoUrl}
+                      alt="Captured evidence"
+                      className="w-14 h-14 rounded-[6px] object-cover border border-emerald-300 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-800 truncate">
+                          {photoName || 'Evidence Attached'}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full mt-1">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        Photo Ready
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setCameraModalOpen(true)}
+                      className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-100 rounded-md transition-colors"
+                      title="Retake live photo"
+                    >
+                      <Camera className="w-4 h-4" />
+                    </button>
+                    <label
+                      htmlFor="citizen-waste-photo-reupload"
+                      className="p-1.5 text-slate-600 hover:text-emerald-700 hover:bg-emerald-100 rounded-md transition-colors cursor-pointer"
+                      title="Upload new file"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <input
+                        id="citizen-waste-photo-reupload"
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={handleFileUpload}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-md transition-colors"
+                      title="Remove photo"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Live Location Display & Interactive Mini-Map */}
+            <LocationPreviewCard
+              location={location}
+              latitude={latitude}
+              longitude={longitude}
+              accuracy={locationAccuracy}
+              onDetectLocation={() => detectLocation(false)}
+              onLocationChange={handleLocationChange}
+              onLocationTextChange={(val) => setLocation(val)}
+              locating={locating}
+              autoDetected={autoDetected}
+            />
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-[#168A45] hover:bg-[#127339] text-white py-3 rounded-[8px] font-semibold text-xs tracking-wide transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+            >
+              {submitting ? t('common.loading', 'Submitting...') : t('citizen.submitReport', 'Submit')}
+            </button>
+          </form>
+        </div>
+
+        {/* Right Column: Hotspots Forecast + Recent Complaints + Status Overview */}
+        <div className="lg:col-span-6 space-y-6">
+          
+          {/* Predicted Waste Hotspots Summary Card */}
+          <div className="bg-white rounded-[10px] p-5 border border-slate-100 shadow-soft space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
+                  <Flame className="w-4 h-4 text-rose-500 animate-pulse" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800 tracking-tight flex items-center gap-1.5">
+                    Nearby Waste Hotspots
+                    <span className="text-[10px] font-semibold bg-emerald-50 text-[#168A45] border border-emerald-200 px-2 py-0.5 rounded-full">
+                      Next 7 Days AI Forecast
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Real-time ML predictions for waste-prone municipal zones
+                  </p>
+                </div>
+              </div>
+              <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">
+                Updated {new Date(hotspotSummary.lastUpdated || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="p-3 bg-rose-50/70 border border-rose-100 rounded-lg">
+                <span className="text-[11px] font-bold text-rose-700 flex items-center justify-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                  High Risk
+                </span>
+                <span className="text-xl font-extrabold text-rose-700 block mt-1">
+                  {hotspotSummary.highRisk || 0}
+                </span>
+              </div>
+              <div className="p-3 bg-amber-50/70 border border-amber-100 rounded-lg">
+                <span className="text-[11px] font-bold text-amber-700 flex items-center justify-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  Medium Risk
+                </span>
+                <span className="text-xl font-extrabold text-amber-700 block mt-1">
+                  {hotspotSummary.mediumRisk || 0}
+                </span>
+              </div>
+              <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-lg">
+                <span className="text-[11px] font-bold text-emerald-700 flex items-center justify-center gap-1">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  Low Risk
+                </span>
+                <span className="text-xl font-extrabold text-emerald-700 block mt-1">
+                  {hotspotSummary.lowRisk || 0}
+                </span>
+              </div>
+            </div>
+
+            {hotspotsList.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-2">
+                <span className="text-[11px] font-bold text-slate-700 block">
+                  Active Predicted Areas ({hotspotsList.length}):
+                </span>
+                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                  {hotspotsList.slice(0, 3).map((h, i) => (
+                    <div
+                      key={h.hex_id || i}
+                      className="p-2 bg-slate-50 hover:bg-slate-100/80 rounded-lg border border-slate-200/60 text-xs flex items-center justify-between transition-colors"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-2 h-2 rounded-full shrink-0 ${
+                            h.risk_level === 'high' ? 'bg-rose-500' :
+                            h.risk_level === 'medium' ? 'bg-amber-500' : 'bg-emerald-500'
+                          }`} />
+                          <span className="font-bold text-slate-800 text-[11px] truncate">
+                            {h.prediction_reason?.split(';')[0] || `Zone ${h.hex_id?.substring(0, 8)}`}
+                          </span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 block truncate pl-3.5">
+                          Probability: {Math.round((h.risk_score || 0) * 100)}% • {h.reports_last_7d || 0} recent reports
+                        </span>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 capitalize ${
+                        h.risk_level === 'high' ? 'bg-rose-100 text-rose-800' :
+                        h.risk_level === 'medium' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
+                      }`}>
+                        {h.risk_level}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Recent Complaints Card */}
+          <div className="bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-bold text-slate-800 tracking-tight">
+                {t('citizen.recentComplaints', 'Recent Complaints')}
+              </h2>
+              <Link to="/citizen/my-complaints" className="text-xs font-semibold text-[#168A45] hover:underline">
+                {t('citizen.viewAll', 'View All')}
+              </Link>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {complaints.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  <p className="font-medium text-slate-600">{t('common.noData', 'No Complaints Filed Yet')}</p>
+                </div>
+              ) : (
+                complaints.slice(0, 3).map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => setSelectedComplaint(item)}
+                    className="py-3 flex items-start justify-between gap-3 hover:bg-slate-50/60 p-2 rounded-lg transition-colors cursor-pointer"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-xs text-slate-800">{item.id}</span>
+                        <span className="text-xs text-slate-600 font-medium truncate max-w-[180px]">{item.description}</span>
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                        <span>Status:</span>
+                        <StatusBadge status={item.status} />
+                      </div>
+                    </div>
+                    <span className="text-[11px] text-slate-400 whitespace-nowrap">{item.date}</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Complaint Status Overview Donut Chart */}
+          <div className="bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
+            <h2 className="text-base font-bold text-slate-800 mb-4 tracking-tight">
+              Complaint Status Overview
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-4">
+              {/* Donut Chart */}
+              <div className="sm:col-span-7 h-44 flex items-center justify-center">
+                {total === 0 ? (
+                  <p className="text-xs text-slate-400 text-center px-4">
+                    No complaints filed yet. Report waste above to see live progress.
+                  </p>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={chartData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={45}
+                        outerRadius={68}
+                        paddingAngle={3}
+                        dataKey="value"
+                      >
+                        {chartData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip
+                        formatter={(val, name) => [`${val} complaints`, name]}
+                        contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+
+              {/* Legend List (Screenshot 3) */}
+              <div className="sm:col-span-5 space-y-2 text-xs">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-3.5 h-3.5 rounded-xs bg-[#EA580C] shrink-0"></span>
+                  <span className="text-slate-700 font-medium">Pending ({pending})</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-3.5 h-3.5 rounded-xs bg-[#0284C7] shrink-0"></span>
+                  <span className="text-slate-700 font-medium">In Progress ({inProgress})</span>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="w-3.5 h-3.5 rounded-xs bg-[#168A45] shrink-0"></span>
+                  <span className="text-slate-700 font-medium">Completed ({completed})</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* Complaint Details Modal */}
+      <ComplaintDetailsModal
+        isOpen={!!selectedComplaint}
+        onClose={() => setSelectedComplaint(null)}
+        complaint={selectedComplaint}
+        role="citizen"
+      />
+
+      {/* Real-time Camera Capture Modal */}
+      <CameraCaptureModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onCapture={handleCameraCapture}
+      />
+
+    </div>
+  );
+};
+
+export default CitizenDashboard;

@@ -1,0 +1,62 @@
+export const initialDrivers = [
+  {
+    id: 'DRV-001',
+    userId: 'USR-003',
+    name: 'Mahesh Sharma',
+    email: 'driver@gmail.com',
+    phone: '+91 94231 77889',
+    zone: 'North-West Zone',
+    vehicleId: 'VEH-001',
+    vehicleNumber: 'GJ-01-AB-1234',
+    vehicleType: 'Compactor Truck',
+    status: 'Active',
+    rating: 4.8,
+    completedTasks: 142,
+    activeTasks: 3
+  },
+  {
+    id: 'DRV-002',
+    userId: 'USR-004',
+    name: 'Suresh Verma',
+    email: 'suresh.driver@gmail.com',
+    phone: '+91 93120 44556',
+    zone: 'West Zone',
+    vehicleId: 'VEH-002',
+    vehicleNumber: 'GJ-01-CD-5678',
+    vehicleType: 'Dumper Tipper',
+    status: 'Active',
+    rating: 4.6,
+    completedTasks: 98,
+    activeTasks: 2
+  },
+  {
+    id: 'DRV-003',
+    userId: 'USR-006',
+    name: 'Ramesh Solanki',
+    email: 'ramesh.driver@gmail.com',
+    phone: '+91 98111 22334',
+    zone: 'South Zone',
+    vehicleId: 'VEH-003',
+    vehicleNumber: 'GJ-01-EF-9012',
+    vehicleType: 'Mini Waste Truck',
+    status: 'Active',
+    rating: 4.9,
+    completedTasks: 175,
+    activeTasks: 1
+  },
+  {
+    id: 'DRV-004',
+    userId: 'USR-007',
+    name: 'Vikram Singh',
+    email: 'vikram.driver@gmail.com',
+    phone: '+91 99222 33445',
+    zone: 'East Zone',
+    vehicleId: 'VEH-004',
+    vehicleNumber: 'GJ-01-GH-3456',
+    vehicleType: 'Electric Auto Tipper',
+    status: 'On Leave',
+    rating: 4.5,
+    completedTasks: 64,
+    activeTasks: 0
+  }
+];
