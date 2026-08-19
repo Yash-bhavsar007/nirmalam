@@ -393,10 +393,4 @@ Some features that can be added or improved in future versions are:
 
 ---
 
-## Project Name
 
-**Nirmalam**
-
-**Smart Waste Management System**
-
-This project is developed as an academic project to demonstrate the use of web development, database management, REST APIs, authentication, mapping and machine learning in a real-world waste management application.
