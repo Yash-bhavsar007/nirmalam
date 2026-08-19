@@ -1,0 +1,10 @@
+{
+  "evaluation_method": "Time-based holdout validation",
+  "test_start_date": "2026-05-19",
+  "test_rows": 420,
+  "accuracy": 0.8071,
+  "precision": 0.6329,
+  "recall": 0.813,
+  "f1_score": 0.7117,
+  "roc_auc": 0.9163
+}

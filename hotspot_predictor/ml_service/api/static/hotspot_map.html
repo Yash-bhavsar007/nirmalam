@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleanRoute AI | Garbage Hotspots</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root{--ink:#102a43;--muted:#627d98;--line:#d9e2ec;--brand:#176b87;--high:#d64545;--medium:#f59e0b;--low:#259b68}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:var(--ink)}#app{min-height:100vh;display:grid;grid-template-columns:340px 1fr}aside{z-index:1000;padding:22px 18px;background:white;border-right:1px solid var(--line);overflow:auto}.brand{display:flex;gap:10px;align-items:center;margin-bottom:24px}.logo{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--brand);color:white;font-size:20px}h1{font-size:20px;margin:0}.sub{margin:4px 0 0;color:var(--muted);font-size:12px}.eyebrow{color:var(--brand);font-size:11px;font-weight:bold;letter-spacing:.08em;text-transform:uppercase}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.stat{padding:10px 5px;border:1px solid var(--line);border-radius:10px;text-align:center}.stat strong{display:block;font-size:20px}.stat span{font-size:11px;color:var(--muted)}.high strong{color:var(--high)}.medium strong{color:var(--medium)}.low strong{color:var(--low)}.search{width:100%;margin:22px 0 14px;padding:11px;border:1px solid var(--line);border-radius:8px;font-size:13px}.controls{border-top:1px solid var(--line);padding-top:15px}.filter{display:flex;gap:8px;align-items:center;padding:7px 0;font-size:13px;cursor:pointer}.dot{width:10px;height:10px;border-radius:50%}button{padding:9px;cursor:pointer;border:1px solid var(--line);border-radius:8px;background:white;color:var(--ink);font-size:12px}button.active,button:hover{background:#eaf5f8;border-color:var(--brand)}.buttons{display:flex;gap:7px;margin-top:15px;flex-wrap:wrap}.notice{margin-top:20px;padding:12px;border-radius:9px;background:#edf7f3;color:#256044;font-size:12px;line-height:1.45}#map{min-height:100vh;width:100%}.leaflet-popup-content{min-width:230px}.risk{display:inline-block;padding:4px 8px;border-radius:12px;color:white;font-size:11px;font-weight:bold;text-transform:uppercase}.row{display:flex;justify-content:space-between;margin:7px 0;font-size:12px;color:#486581}.row b{color:var(--ink)}.reason{border-top:1px solid var(--line);padding-top:9px;font-size:12px;line-height:1.4}@media(max-width:760px){#app{display:block}aside{border-right:0;border-bottom:1px solid var(--line);padding:16px}#map{min-height:68vh}.notice{display:none}}
+  </style>
+</head>
+<body>
+  <main id="app">
+    <aside>
+      <div class="brand"><div class="logo">♻</div><div><h1>CleanRoute AI</h1><p class="sub">Garbage hotspot intelligence</p></div></div>
+      <p class="eyebrow">Next 7-day prediction</p>
+      <div class="stats"><div class="stat high"><strong id="high-count">–</strong><span>High risk</span></div><div class="stat medium"><strong id="medium-count">–</strong><span>Medium</span></div><div class="stat low"><strong id="low-count">–</strong><span>Low</span></div></div>
+      <input id="search" class="search" type="search" placeholder="Search zone or reason" aria-label="Search hotspot zones" />
+      <section class="controls"><b>Show zones</b><label class="filter"><input class="filter-risk" type="checkbox" value="high" checked><i class="dot" style="background:#d64545"></i>High priority</label><label class="filter"><input class="filter-risk" type="checkbox" value="medium" checked><i class="dot" style="background:#f59e0b"></i>Medium priority</label><label class="filter"><input class="filter-risk" type="checkbox" value="low" checked><i class="dot" style="background:#259b68"></i>Low priority</label><div class="buttons"><button id="zones" class="active" type="button">Hexagon zones</button><button id="points" type="button">Center points</button><button id="reset" type="button">Reset view</button></div></section>
+      <div class="notice"><b>How to use</b><br>Prioritise red zones for inspection and collection. Click an area to see its predicted risk and supporting signals.</div>
+    </aside>
+    <section id="map" aria-label="Predicted garbage hotspot map"></section>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const color={high:'#d64545',medium:'#f59e0b',low:'#259b68'};
+    const map=L.map('map',{zoomControl:false}).setView([28.6139,77.209],13);L.control.zoom({position:'bottomright'}).addTo(map);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{maxZoom:20,attribution:'&copy; OpenStreetMap &copy; CARTO'}).addTo(map);
+    let zones,points,bounds;
+    const safe=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));
+    const popup=d=>`<h3>Predicted hotspot</h3><span class="risk" style="background:${color[d.risk_level]}">${safe(d.risk_level)} risk</span><div class="row"><span>Risk score</span><b>${(d.risk_score*100).toFixed(1)}%</b></div><div class="row"><span>Reports, 7 days</span><b>${safe(d.reports_last_7d)}</b></div><div class="row"><span>Unresolved complaints</span><b>${safe(d.unresolved_last_7d)}</b></div><p class="reason"><b>Address:</b> <span data-address>Finding nearest address…</span></p><p class="reason"><b>Evidence:</b> ${safe(d.prediction_reason)}</p>`;
+    const addressCache={};
+    async function showAddress(layer,latlng){const target=layer.getPopup().getElement()?.querySelector('[data-address]');if(!target)return;const key=`${latlng.lat.toFixed(5)},${latlng.lng.toFixed(5)}`;try{if(!addressCache[key]){const response=await fetch(`/reverse-geocode?latitude=${latlng.lat}&longitude=${latlng.lng}`);if(!response.ok)throw Error();addressCache[key]=(await response.json()).address}target.textContent=addressCache[key]}catch{target.textContent='Nearest address is unavailable'}}
+    const selected=()=>[...document.querySelectorAll('.filter-risk:checked')].map(x=>x.value);
+    const visible=d=>{const q=document.getElementById('search').value.toLowerCase();return selected().includes(d.risk_level)&&(!q||`${d.hex_id} ${d.prediction_reason} ${d.risk_level}`.toLowerCase().includes(q))};
+    function filter(){if(!zones)return;zones.eachLayer(l=>{const show=visible(l.feature.properties);l.setStyle({color:color[l.feature.properties.risk_level],fillColor:color[l.feature.properties.risk_level],weight:show?2:0,opacity:show?1:0,fillOpacity:show?.48:0})});points.eachLayer(m=>{const show=visible(m.options.data);m.setStyle({opacity:show?1:0,fillOpacity:show?.95:0})})}
+    function setMode(mode){if(mode==='zones'){map.addLayer(zones);map.removeLayer(points)}else{map.addLayer(points);map.removeLayer(zones)}document.getElementById('zones').classList.toggle('active',mode==='zones');document.getElementById('points').classList.toggle('active',mode==='points')}
+    fetch('/hotspots/geojson').then(r=>{if(!r.ok)throw Error('Generate hotspot predictions before opening the map.');return r.json()}).then(data=>{const fs=data.features||[];['high','medium','low'].forEach(level=>document.getElementById(level+'-count').textContent=fs.filter(f=>f.properties.risk_level===level).length);zones=L.geoJSON(data,{style:f=>({color:color[f.properties.risk_level],fillColor:color[f.properties.risk_level],weight:2,fillOpacity:.48}),onEachFeature:(f,l)=>{l.bindPopup(popup(f.properties));l.on('popupopen',()=>showAddress(l,l.getBounds().getCenter()))}}).addTo(map);points=L.layerGroup();zones.eachLayer(l=>{const d=l.feature.properties;const marker=L.circleMarker(l.getBounds().getCenter(),{radius:8,color:'#fff',weight:2,fillColor:color[d.risk_level],fillOpacity:.95,data:d}).bindPopup(popup(d));marker.on('popupopen',()=>showAddress(marker,marker.getLatLng()));marker.addTo(points)});bounds=zones.getBounds();if(bounds.isValid())map.fitBounds(bounds.pad(.14))}).catch(e=>{document.querySelector('.notice').innerHTML='<b>Map unavailable</b><br>'+safe(e.message)});
+    document.querySelectorAll('.filter-risk').forEach(x=>x.addEventListener('change',filter));document.getElementById('search').addEventListener('input',filter);document.getElementById('zones').onclick=()=>setMode('zones');document.getElementById('points').onclick=()=>setMode('points');document.getElementById('reset').onclick=()=>bounds?.isValid()&&map.fitBounds(bounds.pad(.14));
+  </script>
+</body>
+</html>

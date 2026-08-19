@@ -1,0 +1,41 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.env
+
+# Machine Learning Models & Weights
+models/*.joblib
+models/*.pkl
+models/*.pickle
+models/*.onnx
+models/*.pt
+models/*.pth
+!models/.gitkeep
+
+# Processed & Large Data Files
+data/processed/*
+!data/processed/.gitkeep
+data/raw/garbage_events.csv
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+
+# IDEs & Editor configurations
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

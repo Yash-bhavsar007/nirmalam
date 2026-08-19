@@ -1,0 +1,8 @@
+pandas
+numpy
+scikit-learn
+xgboost
+h3
+fastapi
+uvicorn[standard]
+joblib

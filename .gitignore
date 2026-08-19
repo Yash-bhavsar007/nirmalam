@@ -1,0 +1,71 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+*/.venv/
+*/venv/
+**/__pycache__/
+**/.venv/
+**/venv/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.env
+
+# Machine Learning Models & Weights
+*.joblib
+*.pkl
+*.pickle
+*.onnx
+*.pt
+*.pth
+*.bin
+!WasteRouteAI_Agent/yolov8n.pt
+!**/models/.gitkeep
+
+# Processed & Temporary Data Files
+**/data/processed/*
+!**/data/processed/.gitkeep
+**/data/raw/garbage_events.csv
+*.parquet
+*.feather
+*.h5
+*.hdf5
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+**/.ipynb_checkpoints/*
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+
+# Logs & Databases
+*.log
+logs/
+*.sqlite3
+*.db
+
+# IDE & Editor configurations
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
