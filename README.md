@@ -50,13 +50,13 @@ The system is designed to:
 * View complaint locations on a map
 * Monitor complaint and driver information
 
-### Driver Portal
+### worker Portal
 
-* Driver login
+* Worker login
 * View assigned complaints/tasks
 * View waste complaint details
 * View complaint location on a map
-* Update driver location
+* Update worker location
 * Change task status
 * Mark a task as "On the Way"
 * Mark a task as "Completed"
@@ -381,7 +381,7 @@ The implementation status may be updated as development continues.
 
 Some features that can be added or improved in future versions are:
 
-* Better waste image classification using ML
+* Better waste image detection using ML
 * Automatic complaint priority detection
 * Improved route optimization for multiple complaints
 * Real-time driver tracking
