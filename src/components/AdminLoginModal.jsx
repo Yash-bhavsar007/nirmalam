@@ -8,7 +8,7 @@ import WhatsAppOtpModal from './WhatsAppOtpModal';
 import authService from '../services/authService';
 
 const AdminLoginModal = ({ isOpen, onClose }) => {
-  const { login, logout } = useAuth();
+  const { login, loginWithOtp, logout } = useAuth();
   const { showToast } = useToast();
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -116,15 +116,21 @@ const AdminLoginModal = ({ isOpen, onClose }) => {
     setOtpLoading(true);
     setOtpError('');
     try {
-      const adminUser = await authService.loginWithWhatsAppOTP(phone.trim(), inputOtp, 'admin');
-      if (adminUser?.role === 'admin') {
-        showToast(`Welcome back, ${adminUser.name}!`, 'success');
-        setOtpModalOpen(false);
-        onClose();
-        navigate('/admin/dashboard', { replace: true });
+      const res = await loginWithOtp(phone.trim(), inputOtp, 'admin');
+      if (res.success && res.user) {
+        const adminUser = res.user;
+        const role = String(adminUser?.role || '').trim().toLowerCase();
+        if (role === 'admin') {
+          showToast(`Welcome back, ${adminUser.name}!`, 'success');
+          setOtpModalOpen(false);
+          onClose();
+          navigate('/admin/dashboard', { replace: true });
+        } else {
+          await logout();
+          setOtpError('Access Denied: Administrator privileges required.');
+        }
       } else {
-        await logout();
-        throw new Error('Access Denied: Administrator privileges required.');
+        setOtpError(res.error || 'Verification failed. Please try again.');
       }
     } catch (err) {
       setOtpError(err.message || 'Verification failed. Please try again.');

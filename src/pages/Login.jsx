@@ -10,7 +10,7 @@ import WhatsAppOtpModal from '../components/WhatsAppOtpModal';
 import authService from '../services/authService';
 
 const Login = () => {
-  const { login } = useAuth();
+  const { login, loginWithOtp } = useAuth();
   const { showToast } = useToast();
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -103,9 +103,13 @@ const Login = () => {
     setOtpLoading(true);
     setOtpError('');
     try {
-      const loggedUser = await authService.loginWithWhatsAppOTP(phone.trim(), inputOtp, portalRole);
-      setOtpModalOpen(false);
-      handleSuccessfulAuth(loggedUser);
+      const res = await loginWithOtp(phone.trim(), inputOtp, portalRole);
+      if (res.success && res.user) {
+        setOtpModalOpen(false);
+        handleSuccessfulAuth(res.user);
+      } else {
+        setOtpError(res.error || 'Invalid or expired OTP code');
+      }
     } catch (err) {
       setOtpError(err.message || 'Invalid or expired OTP code');
     } finally {
