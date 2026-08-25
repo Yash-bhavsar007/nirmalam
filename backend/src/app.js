@@ -118,23 +118,22 @@ for (const d of candidateDirs) {
 console.log("[Static Frontend Directory Mounted]:", frontendDir);
 
 if (frontendDir) {
-  // Static files with no-cache for index.html and long-term cache for hashed assets
+  // Static files with strict no-cache to force browsers to load fresh updates
   app.use(express.static(frontendDir, {
-    setHeaders: (res, filePath) => {
-      if (filePath.endsWith('.html')) {
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-      } else if (filePath.includes('/assets/')) {
-        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-      }
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
     }
   }));
   const assetsDir = path.join(frontendDir, "assets");
   if (fs.existsSync(assetsDir)) {
     app.use("/assets", express.static(assetsDir, {
-      maxAge: "1y",
-      immutable: true
+      setHeaders: (res) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      }
     }));
   }
 }
