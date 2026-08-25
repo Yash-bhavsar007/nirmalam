@@ -1,6 +1,17 @@
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { query } from '../config/database.js';
 import { hashPassword, comparePassword } from '../utils/hash.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const uploadsDir = path.join(__dirname, '../../uploads');
+
+if (!fs.existsSync(uploadsDir)) {
+  try { fs.mkdirSync(uploadsDir, { recursive: true }); } catch {}
+}
 
 export const getAllUsers = async (req, res, next) => {
   try {
@@ -20,7 +31,7 @@ export const getAllUsers = async (req, res, next) => {
       city: u.city,
       department: u.department,
       avatar: u.profile_image,
-      joinedDate: new Date(u.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      joinedDate: new Date(u.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
     }));
 
     return sendSuccess(res, users, 'Users retrieved successfully');
@@ -52,7 +63,7 @@ export const getCitizens = async (req, res, next) => {
       city: u.city,
       avatar: u.profile_image,
       complaintsCount: parseInt(u.complaints_count, 10) || 0,
-      joinedDate: new Date(u.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      joinedDate: new Date(u.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
     }));
 
     return sendSuccess(res, citizens, 'Citizens retrieved successfully');
@@ -132,7 +143,7 @@ export const getProfile = async (req, res, next) => {
       city: user.city,
       department: user.department,
       avatar: user.profile_image,
-      joinedDate: new Date(user.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      joinedDate: new Date(user.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }),
       driver: driverData,
       worker: driverData
     };
@@ -149,6 +160,19 @@ export const updateProfile = async (req, res, next) => {
     let profileImage = user.profile_image;
     if (req.file) {
       profileImage = `/uploads/${req.file.filename}`;
+    } else if (avatar && typeof avatar === 'string' && avatar.startsWith('data:image/')) {
+      try {
+        const matches = avatar.match(/^data:image\/([a-zA-Z0-9+]+);base64,(.+)$/);
+        if (matches && matches.length === 3) {
+          const ext = matches[1].toLowerCase() === 'jpeg' ? 'jpg' : matches[1].toLowerCase();
+          const avatarFilename = `avatar-${user.id}-${Date.now()}.${ext}`;
+          const avatarFilePath = path.join(uploadsDir, avatarFilename);
+          fs.writeFileSync(avatarFilePath, Buffer.from(matches[2], 'base64'));
+          profileImage = `/uploads/${avatarFilename}`;
+        }
+      } catch (e) {
+        console.warn('Failed to save base64 avatar to disk:', e.message);
+      }
     } else if (avatar !== undefined) {
       profileImage = (avatar && typeof avatar === 'string' && avatar.trim() !== '') ? avatar : null;
     }
@@ -178,7 +202,7 @@ export const updateProfile = async (req, res, next) => {
       city: updated.city,
       department: updated.department,
       avatar: updated.profile_image,
-      joinedDate: new Date(updated.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+      joinedDate: new Date(updated.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' })
     };
 
     return sendSuccess(res, profile, 'Profile updated successfully');

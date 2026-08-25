@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 
 export const cleanDatabase = async (closePool = true) => {
   console.log('================================================================');
-  console.log('  FLUSHING DATABASE: Keeping Only Admins (Marmik & Yash)        ');
+  console.log('  FLUSHING DATABASE: Keeping Only Admin (Milin)                 ');
   console.log('================================================================\n');
 
   try {
@@ -25,9 +25,9 @@ export const cleanDatabase = async (closePool = true) => {
     `);
     console.log('✓ All complaints, tasks, notifications, and dummy users completely flushed.');
 
-    // 3. Hash passwords for both Admins
+    // 3. Hash passwords for the Admins
     const marmikPassHash = await hashPassword('mrs@123');
-    const yashPassHash = await hashPassword('Yash#383245');
+    const yashPassHash = await hashPassword('ykb@123');
 
     // 4. Insert Admin Marmik Suthar
     await query(`
@@ -44,7 +44,7 @@ export const cleanDatabase = async (closePool = true) => {
         department = EXCLUDED.department,
         profile_image = NULL;
     `, [marmikPassHash]);
-    console.log('✓ Admin Marmik preserved: sutharmarmik1511@gmail.com');
+    console.log('✓ Admin Marmik Suthar added: sutharmarmik1511@gmail.com');
 
     // 5. Insert Admin Yash Bhavsar
     await query(`
@@ -61,7 +61,7 @@ export const cleanDatabase = async (closePool = true) => {
         department = EXCLUDED.department,
         profile_image = NULL;
     `, [yashPassHash]);
-    console.log('✓ Admin Yash added: bhavsaryash823@gmail.com');
+    console.log('✓ Admin Yash Bhavsar added: bhavsaryash823@gmail.com');
 
     // 6. Insert Base Municipal Sanitation Vehicles
     await query(`
@@ -78,8 +78,7 @@ export const cleanDatabase = async (closePool = true) => {
     console.log('\n================================================================');
     console.log('  DATABASE FLUSH COMPLETED SUCCESSFULLY!                        ');
     console.log('  Accounts available:                                           ');
-    console.log('  1. Marmik Suthar (Admin): sutharmarmik1511@gmail.com          ');
-    console.log('  2. Yash Bhavsar (Admin):  bhavsaryash823@gmail.com           ');
+    console.log('  1. Milin Soni (Admin): milinsoni87@gmail.com                  ');
     console.log('================================================================\n');
   } catch (err) {
     console.error('Error resetting database:', err);

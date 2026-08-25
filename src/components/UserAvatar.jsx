@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { User } from 'lucide-react';
 import { getImageUrl } from '../utils/imageUtils';
 
 const UserAvatar = ({ user, src, name, size = 'md', className = '' }) => {
+  const [imgError, setImgError] = useState(false);
   const rawAvatarUrl = src || user?.avatar || user?.profile_image;
   const avatarUrl = getImageUrl(rawAvatarUrl);
   const displayName = name || user?.name || 'User';
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
 
   const getInitials = (str) => {
     if (!str) return 'U';
@@ -35,16 +40,13 @@ const UserAvatar = ({ user, src, name, size = 'md', className = '' }) => {
   const currentSize = sizeClasses[size] || sizeClasses.md;
   const currentIconSize = iconSizes[size] || iconSizes.md;
 
-  if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.trim() !== '') {
+  if (avatarUrl && typeof avatarUrl === 'string' && avatarUrl.trim() !== '' && !imgError) {
     return (
       <img
         src={avatarUrl}
         alt={displayName}
         className={`${currentSize} rounded-full object-cover border border-slate-200 shadow-2xs ${className}`}
-        onError={(e) => {
-          // If image URL fails to load, fallback to initials badge
-          e.target.style.display = 'none';
-        }}
+        onError={() => setImgError(true)}
       />
     );
   }

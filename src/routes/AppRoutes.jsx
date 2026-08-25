@@ -23,6 +23,8 @@ import MyComplaints from '../pages/citizen/MyComplaints';
 import TrackComplaint from '../pages/citizen/TrackComplaint';
 import Profile from '../pages/citizen/Profile';
 import ChangePassword from '../pages/citizen/ChangePassword';
+import CitizenNotifications from '../pages/citizen/CitizenNotifications';
+import GreenBadges from '../pages/citizen/GreenBadges';
 
 // Admin Pages
 import AdminDashboard from '../pages/admin/AdminDashboard';
@@ -69,7 +71,10 @@ const AppRoutes = () => {
         <Route path="track-complaint" element={<TrackComplaint />} />
         <Route path="track-complaint/:id" element={<TrackComplaint />} />
         <Route path="profile" element={<Profile />} />
+        <Route path="green-badges" element={<GreenBadges />} />
+        <Route path="green-credits" element={<Navigate to="/citizen/green-badges" replace />} />
         <Route path="change-password" element={<ChangePassword />} />
+        <Route path="notifications" element={<CitizenNotifications />} />
         <Route index element={<Navigate to="/citizen/dashboard" replace />} />
       </Route>
 

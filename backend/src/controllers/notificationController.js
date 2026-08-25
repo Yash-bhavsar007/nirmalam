@@ -44,8 +44,8 @@ export const getMyNotifications = async (req, res, next) => {
         isRead: Boolean(n.is_read),
         readAt: n.read_at,
         createdAt: n.created_at,
-        date: createdDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-        time: createdDate.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+        date: createdDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }),
+        time: createdDate.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
         timeAgo
       };
     });
@@ -344,8 +344,8 @@ export const getAdminNotificationHistory = async (req, res, next) => {
             senderName: row.sender_name || 'Admin Control Room',
             senderId: row.sender_id,
             createdAt: row.created_at,
-            date: new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-            time: new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+            date: new Date(row.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }),
+            time: new Date(row.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
             totalRecipients: 0,
             readCount: 0,
             recipients: []
@@ -382,8 +382,8 @@ export const getAdminNotificationHistory = async (req, res, next) => {
           senderName: row.sender_name || 'Admin Control Room',
           senderId: row.sender_id,
           createdAt: row.created_at,
-          date: new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          time: new Date(row.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+          date: new Date(row.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }),
+          time: new Date(row.created_at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }),
           totalRecipients: 1,
           readCount: row.is_read ? 1 : 0,
           recipient: {

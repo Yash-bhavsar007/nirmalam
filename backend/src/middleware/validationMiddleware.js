@@ -14,15 +14,56 @@ export const validate = (req, res, next) => {
 };
 
 export const registerValidationRules = [
-  body('name').trim().notEmpty().withMessage('Full name is required'),
-  body('email').trim().isEmail().withMessage('Valid email address is required'),
-  body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters long'),
-  body('role').optional().isIn(['citizen', 'admin', 'sanitation_worker', 'driver']).withMessage('Role must be citizen, admin, or sanitation_worker')
+  body('name')
+    .trim()
+    .notEmpty()
+    .withMessage('Full name is required')
+    .isLength({ min: 2, max: 100 })
+    .withMessage('Name must be between 2 and 100 characters'),
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Email is required')
+    .isEmail()
+    .withMessage('Please provide a valid email address')
+    .normalizeEmail({ gmail_remove_dots: false })
+    .isLength({ max: 255 })
+    .withMessage('Email exceeds maximum allowed length'),
+  body('password')
+    .isLength({ min: 6, max: 128 })
+    .withMessage('Password must be between 6 and 128 characters long'),
+  body('role')
+    .optional()
+    .isIn(['citizen', 'sanitation_worker', 'driver'])
+    .withMessage('Public registration role must be citizen or sanitation_worker'),
+  body('phone')
+    .optional()
+    .trim()
+    .isLength({ max: 50 })
+    .withMessage('Phone number is too long'),
+  body('address')
+    .optional()
+    .trim()
+    .isLength({ max: 500 })
+    .withMessage('Address exceeds maximum length'),
+  body('city')
+    .optional()
+    .trim()
+    .isLength({ max: 100 })
+    .withMessage('City exceeds maximum length')
 ];
 
 export const loginValidationRules = [
-  body('email').trim().isEmail().withMessage('Valid email is required'),
-  body('password').notEmpty().withMessage('Password is required')
+  body('email')
+    .trim()
+    .notEmpty()
+    .withMessage('Email address is required')
+    .isEmail()
+    .withMessage('Please provide a valid email address')
+    .normalizeEmail({ gmail_remove_dots: false }),
+  body('password')
+    .notEmpty()
+    .withMessage('Password is required')
 ];
 
 export const complaintValidationRules = [
@@ -43,3 +84,4 @@ export const assignDriverValidationRules = [
 ];
 
 export const assignWorkerValidationRules = assignDriverValidationRules;
+

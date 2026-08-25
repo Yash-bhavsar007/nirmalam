@@ -14,21 +14,12 @@ import {
   MapPin,
   Sparkles,
   CheckCircle2,
-  AlertCircle,
   Clock,
-  ShieldCheck,
   Zap,
-  Filter,
-  UserCheck,
   UserX,
   Search,
-  CheckSquare,
-  Square,
-  ArrowRight,
   RefreshCw,
   Layers,
-  Calendar,
-  AlertTriangle,
   RotateCcw,
   Check,
   X
@@ -37,7 +28,7 @@ import {
 const AssignWorker = () => {
   const { showToast } = useToast();
   const { t } = useLanguage();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   // Active Tab: 'pending_dispatch' | 'active_assignments'
@@ -60,10 +51,10 @@ const AssignWorker = () => {
 
   // States for Active Assignments Tab (Reassign & Unassign)
   const [activeSearch, setActiveSearch] = useState('');
-  const [reassignTarget, setReassignTarget] = useState(null); // complaint object
+  const [reassignTarget, setReassignTarget] = useState(null);
   const [newReassignWorkerId, setNewReassignWorkerId] = useState('');
   const [reassigning, setReassigning] = useState(false);
-  const [unassignTarget, setUnassignTarget] = useState(null); // complaint object
+  const [unassignTarget, setUnassignTarget] = useState(null);
   const [unassigning, setUnassigning] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -158,9 +149,9 @@ const AssignWorker = () => {
     });
   }, [complaints, complaintSearch, complaintPriorityFilter]);
 
-  // Filter assigned/active complaints
+  // Filter assigned/active complaints with worker task queue ordering
   const assignedComplaints = useMemo(() => {
-    return complaints.filter(c => {
+    const filtered = complaints.filter(c => {
       const isAssigned = (c.assignedWorkerName || c.assignedDriverName || c.assigned_driver_id) && c.status !== 'Completed';
       const q = activeSearch.toLowerCase();
       const matchesSearch =
@@ -172,6 +163,22 @@ const AssignWorker = () => {
         (c.assignedWorkerId || c.assignedDriverId || '').toLowerCase().includes(q);
 
       return isAssigned && matchesSearch;
+    });
+
+    // Track per-worker queue count to mark Active vs Queued
+    const workerTaskCounts = {};
+    return filtered.map(c => {
+      const wKey = c.assignedWorkerId || c.assignedDriverId || c.assignedWorkerName || c.assignedDriverName || 'unknown';
+      if (!workerTaskCounts[wKey]) workerTaskCounts[wKey] = 0;
+      workerTaskCounts[wKey] += 1;
+      const position = workerTaskCounts[wKey];
+      const isQueued = position > 1;
+      return {
+        ...c,
+        queuePosition: position,
+        isQueued,
+        displayStatus: isQueued ? 'Queued' : (c.status === 'Pending' ? 'In Progress' : c.status)
+      };
     });
   }, [complaints, activeSearch]);
 
@@ -290,21 +297,21 @@ const AssignWorker = () => {
   };
 
   if (loading) {
-    return <Loading text="Loading centralized worker dispatch & assignment module..." />;
+    return <Loading text={t('common.loading', 'Loading centralized worker dispatch & assignment module...')} />;
   }
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 overflow-x-hidden">
       
       {/* 1. TOP HEADER & SUMMARY METRICS */}
-      <div className="bg-white rounded-[12px] p-6 border border-slate-100 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold text-slate-800 tracking-tight flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight font-heading flex items-center gap-2">
             <Users className="w-5 h-5 text-[#168A45]" />
-            Sanitation Worker Assignment & Dispatch Desk
+            <span>{t('admin.workerDispatchGateway', 'Sanitation Worker Dispatch Desk')}</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Centralized hub to assign pending cleaning grievances, manage active tasks, reassign routes, or unassign workers.
+          <p className="text-xs text-slate-500 mt-1 font-medium">
+            Centralized portal to assign pending grievances, monitor active field tasks, reassign routes, or unassign workers.
           </p>
         </div>
 
@@ -312,17 +319,17 @@ const AssignWorker = () => {
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="px-3 py-2 text-xs font-semibold rounded-[8px] border border-slate-200 text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-emerald-600' : ''}`} />
-            Refresh
+            <span>{t('common.refresh', 'Refresh')}</span>
           </button>
 
           <div className="flex items-center gap-2">
-            <span className="text-xs bg-[#EAF7EE] text-[#168A45] font-bold px-3 py-1.5 rounded-full border border-emerald-200">
-              {pendingComplaints.length} Pending Complaints
+            <span className="text-xs bg-emerald-50 text-emerald-800 font-bold px-3 py-1.5 rounded-full border border-emerald-200 shadow-2xs">
+              {pendingComplaints.length} {t('status.Pending', 'Pending')}
             </span>
-            <span className="text-xs bg-sky-50 text-sky-800 font-bold px-3 py-1.5 rounded-full border border-sky-200">
+            <span className="text-xs bg-sky-50 text-sky-800 font-bold px-3 py-1.5 rounded-full border border-sky-200 shadow-2xs">
               {assignedComplaints.length} Active Tasks
             </span>
           </div>
@@ -330,50 +337,48 @@ const AssignWorker = () => {
       </div>
 
       {/* 2. TAB TOGGLES */}
-      <div className="flex bg-slate-100 p-1 rounded-[10px] max-w-lg">
+      <div className="flex bg-slate-100/80 p-1.5 rounded-2xl max-w-lg shadow-2xs border border-slate-200/60">
         <button
           onClick={() => setActiveTab('pending_dispatch')}
-          className={`flex-1 py-2.5 px-4 rounded-[8px] text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'pending_dispatch'
               ? 'bg-white text-[#168A45] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Zap className="w-3.5 h-3.5" />
-          Assign Pending Complaints ({pendingComplaints.length})
+          <span>Assign Pending ({pendingComplaints.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('active_assignments')}
-          className={`flex-1 py-2.5 px-4 rounded-[8px] text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'active_assignments'
               ? 'bg-white text-[#168A45] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          Active Assignments ({assignedComplaints.length})
+          <span>Active Assignments ({assignedComplaints.length})</span>
         </button>
       </div>
 
-      {/* ========================================================================= */}
-      {/* TAB 1: ASSIGN PENDING COMPLAINTS (SINGLE & BATCH DISPATCH)                */}
-      {/* ========================================================================= */}
+      {/* TAB 1: ASSIGN PENDING COMPLAINTS */}
       {activeTab === 'pending_dispatch' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           
-          {/* Left 5 Cols: Pending Complaints Pool with Checkboxes */}
-          <div className="lg:col-span-5 bg-white rounded-[12px] p-5 border border-slate-100 shadow-soft space-y-4">
-            <div className="flex items-center justify-between">
+          {/* Left 5 Cols: Pending Complaints Pool */}
+          <div className="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-sm font-bold text-slate-900 font-heading flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-emerald-100 text-[#168A45] flex items-center justify-center font-bold text-xs">
                     1
                   </span>
-                  Select Complaints
+                  <span>Select Complaints</span>
                 </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Pick one or multiple complaints to assign.
+                <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                  Pick one or multiple complaints to dispatch.
                 </p>
               </div>
 
@@ -381,7 +386,7 @@ const AssignWorker = () => {
                 <button
                   type="button"
                   onClick={handleSelectAllPending}
-                  className="text-xs text-[#168A45] hover:underline font-bold inline-flex items-center gap-1"
+                  className="text-xs text-[#168A45] hover:underline font-bold inline-flex items-center gap-1 cursor-pointer"
                 >
                   {selectedComplaintIds.length === pendingComplaints.length ? 'Deselect All' : 'Select All'}
                 </button>
@@ -391,13 +396,13 @@ const AssignWorker = () => {
             {/* Search & Priority Filter */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="sm:col-span-2 relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={complaintSearch}
                   onChange={(e) => setComplaintSearch(e.target.value)}
-                  placeholder="Search pending complaints..."
-                  className="w-full pl-8 pr-2.5 py-1.5 rounded-[6px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#168A45]"
+                  placeholder={t('common.search', 'Search pending complaints...')}
+                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                 />
               </div>
 
@@ -405,12 +410,12 @@ const AssignWorker = () => {
                 <select
                   value={complaintPriorityFilter}
                   onChange={(e) => setComplaintPriorityFilter(e.target.value)}
-                  className="w-full px-2 py-1.5 rounded-[6px] border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-[#168A45]"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-semibold"
                 >
-                  <option value="All">All Priorities</option>
-                  <option value="High">High</option>
-                  <option value="Medium">Medium</option>
-                  <option value="Low">Low</option>
+                  <option value="All">{t('common.all', 'All Priorities')}</option>
+                  <option value="High">{t('priority.High', 'High')}</option>
+                  <option value="Medium">{t('priority.Medium', 'Medium')}</option>
+                  <option value="Low">{t('priority.Low', 'Low')}</option>
                 </select>
               </div>
             </div>
@@ -418,8 +423,8 @@ const AssignWorker = () => {
             {/* Complaints Checkbox List */}
             <div className="max-h-[460px] overflow-y-auto space-y-2 pr-1">
               {pendingComplaints.length === 0 ? (
-                <div className="p-8 text-center bg-slate-50 rounded-[8px] border border-dashed border-slate-200 text-xs text-slate-400">
-                  No pending complaints waiting for assignment.
+                <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 font-medium">
+                  {t('common.noData', 'No pending complaints waiting for assignment.')}
                 </div>
               ) : (
                 pendingComplaints.map((c) => {
@@ -429,10 +434,10 @@ const AssignWorker = () => {
                     <div
                       key={c.id}
                       onClick={() => handleToggleComplaint(c.id)}
-                      className={`p-3.5 rounded-[8px] border cursor-pointer transition-all space-y-2 ${
+                      className={`p-3.5 rounded-xl border cursor-pointer transition-all space-y-2 ${
                         isChecked
-                          ? 'bg-[#EAF7EE] border-[#168A45] shadow-xs ring-1 ring-[#168A45]'
-                          : 'bg-white border-slate-200 hover:bg-slate-50'
+                          ? 'bg-emerald-50/80 border-emerald-500 shadow-2xs ring-1 ring-emerald-500'
+                          : 'bg-white border-slate-200/80 hover:bg-slate-50'
                       }`}
                     >
                       <div className="flex items-center justify-between">
@@ -441,15 +446,15 @@ const AssignWorker = () => {
                             type="checkbox"
                             checked={isChecked}
                             onChange={() => handleToggleComplaint(c.id)}
-                            className="rounded text-[#168A45] focus:ring-[#168A45]"
+                            className="rounded text-emerald-600 focus:ring-emerald-500"
                           />
-                          <span className="font-bold text-xs text-slate-900">{c.id}</span>
+                          <span className="font-mono font-bold text-xs text-slate-900">{c.id}</span>
                         </div>
                         <StatusBadge status={c.priority} />
                       </div>
 
-                      <div className="text-[11px] text-slate-600 space-y-0.5 pl-5">
-                        <p><strong>Category:</strong> {c.wasteType || c.category}</p>
+                      <div className="text-[11px] text-slate-600 space-y-0.5 pl-5 font-medium">
+                        <p><strong>{t('tables.category', 'Category')}:</strong> {t(`wasteTypes.${c.wasteType || c.category}`, c.wasteType || c.category)}</p>
                         <p className="flex items-center gap-1 text-slate-500 truncate">
                           <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
                           <span className="truncate">{c.location || c.address}</span>
@@ -462,28 +467,28 @@ const AssignWorker = () => {
             </div>
 
             {/* Selected Counter */}
-            <div className="p-2.5 bg-slate-50 rounded-[8px] border border-slate-200 flex items-center justify-between text-xs">
+            <div className="p-3 bg-slate-50/80 rounded-xl border border-slate-200/80 flex items-center justify-between text-xs font-semibold">
               <span className="text-slate-600">Selected for Assignment:</span>
-              <strong className="text-emerald-700 font-bold">
+              <strong className="text-emerald-800 font-bold">
                 {selectedComplaintIds.length} Complaints
               </strong>
             </div>
           </div>
 
           {/* Right 7 Cols: Worker Roster Selection & Dispatch */}
-          <div className="lg:col-span-7 bg-white rounded-[12px] p-5 sm:p-6 border border-slate-100 shadow-soft space-y-4 flex flex-col justify-between">
+          <div className="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
               
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 font-heading flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-emerald-100 text-[#168A45] flex items-center justify-center font-bold text-xs">
                       2
                     </span>
-                    Select Sanitation Worker
+                    <span>Select Sanitation Worker</span>
                   </h3>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Choose an on-duty worker to receive the selected complaints.
+                  <p className="text-[11px] text-slate-500 font-medium mt-0.5">
+                    Choose an on-duty sanitation worker to receive the selected complaints.
                   </p>
                 </div>
 
@@ -491,58 +496,58 @@ const AssignWorker = () => {
                   <button
                     type="button"
                     onClick={handleAutoSelectFreeWorker}
-                    className="text-[11px] font-bold text-[#168A45] hover:text-[#127339] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-md flex items-center gap-1.5 transition-colors self-start sm:self-auto"
+                    className="text-[11px] font-bold text-[#168A45] hover:text-[#127339] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs self-start sm:self-auto cursor-pointer"
                   >
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    Auto-Select Top Free Worker
+                    <span>Auto-Select Top Free Worker</span>
                   </button>
                 )}
               </div>
 
               {/* Filter Tabs & Search */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
-                <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-[8px] text-xs font-semibold w-full sm:w-auto">
+                <div className="flex items-center gap-1 bg-slate-100/80 p-1 rounded-xl text-xs font-bold w-full sm:w-auto overflow-x-auto pb-1">
                   <button
                     type="button"
                     onClick={() => setWorkerFilterTab('free')}
-                    className={`px-3 py-1 rounded-[6px] transition-all flex items-center gap-1 ${
+                    className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
                       workerFilterTab === 'free' ? 'bg-[#168A45] text-white shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <span className="w-2 h-2 rounded-full bg-emerald-300"></span>
-                    Free ({freeOnDutyWorkers.length})
+                    <span>Free ({freeOnDutyWorkers.length})</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setWorkerFilterTab('busy')}
-                    className={`px-3 py-1 rounded-[6px] transition-all flex items-center gap-1 ${
+                    className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 cursor-pointer shrink-0 ${
                       workerFilterTab === 'busy' ? 'bg-slate-800 text-white shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
                     <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-                    Busy ({busyWorkers.length})
+                    <span>Busy ({busyWorkers.length})</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setWorkerFilterTab('all')}
-                    className={`px-3 py-1 rounded-[6px] transition-all ${
+                    className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer shrink-0 ${
                       workerFilterTab === 'all' ? 'bg-slate-800 text-white shadow-2xs font-bold' : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    All ({workers.length})
+                    <span>{t('common.all', 'All')} ({workers.length})</span>
                   </button>
                 </div>
 
                 <div className="relative w-full sm:w-48">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={workerSearch}
                     onChange={(e) => setWorkerSearch(e.target.value)}
-                    placeholder="Search worker..."
-                    className="w-full pl-8 pr-2.5 py-1.5 rounded-[6px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#168A45]"
+                    placeholder={t('common.search', 'Search worker...')}
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                   />
                 </div>
               </div>
@@ -550,8 +555,8 @@ const AssignWorker = () => {
               {/* Workers Grid / Cards */}
               <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
                 {displayedWorkers.length === 0 ? (
-                  <div className="p-8 text-center bg-slate-50 rounded-[8px] border border-dashed border-slate-200 text-xs text-slate-400">
-                    No sanitation workers found in this category.
+                  <div className="p-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400 font-medium">
+                    {t('common.noData', 'No sanitation workers found in this category.')}
                   </div>
                 ) : (
                   displayedWorkers.map((w) => {
@@ -562,18 +567,18 @@ const AssignWorker = () => {
                       <div
                         key={w.id}
                         onClick={() => setSelectedWorkerId(w.id)}
-                        className={`p-3 rounded-[8px] border cursor-pointer transition-all flex items-center justify-between gap-3 ${
+                        className={`p-3.5 rounded-xl border cursor-pointer transition-all flex items-center justify-between gap-3 ${
                           isSelected
-                            ? 'bg-[#EAF7EE] border-[#168A45] ring-2 ring-[#168A45] shadow-xs'
-                            : 'bg-white border-slate-200 hover:bg-slate-50'
+                            ? 'bg-emerald-50/80 border-emerald-500 ring-2 ring-emerald-500 shadow-2xs'
+                            : 'bg-white border-slate-200/80 hover:bg-slate-50'
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <UserAvatar user={w} size="sm" className="w-8 h-8 text-xs shrink-0" />
+                          <UserAvatar user={w} size="sm" className="w-8 h-8 text-xs shrink-0 shadow-2xs" />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <h4 className="font-bold text-xs text-slate-900 truncate">{w.name}</h4>
-                              <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase ${
+                              <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase ${
                                 isFree ? 'bg-emerald-100 text-emerald-800' : w.isOnDuty ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'
                               }`}>
                                 {isFree ? 'Free & On Duty' : w.isOnDuty ? `${w.activeTasksCount} Active Tasks` : 'Off Duty'}
@@ -596,15 +601,28 @@ const AssignWorker = () => {
 
             </div>
 
+            {/* Busy Worker Queue Notice */}
+            {selectedWorkerObj && selectedWorkerObj.isOnDuty && selectedWorkerObj.activeTasksCount > 0 && (
+              <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5 shadow-2xs">
+                <Clock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-amber-950">Worker Queue Notice:</p>
+                  <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                    <strong>{selectedWorkerObj.name}</strong> currently has {selectedWorkerObj.activeTasksCount} active task(s). The {selectedComplaintIds.length} selected complaint(s) will be added to this worker's personal task queue.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Bottom Dispatch Action Button */}
             <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="text-xs text-slate-600">
+              <div className="text-xs text-slate-600 font-medium">
                 {selectedWorkerObj ? (
                   <span>
                     Assign to: <strong className="text-slate-900">{selectedWorkerObj.name}</strong> ({selectedComplaintIds.length} tasks selected)
                   </span>
                 ) : (
-                  <span className="text-slate-400">Please select a worker to proceed</span>
+                  <span className="text-slate-400 font-medium">Please select a worker to proceed</span>
                 )}
               </div>
 
@@ -622,10 +640,10 @@ const AssignWorker = () => {
                   setShowDispatchConfirm(true);
                 }}
                 disabled={dispatching || selectedComplaintIds.length === 0 || !selectedWorkerId}
-                className="bg-[#168A45] hover:bg-[#127339] text-white px-7 py-2.5 rounded-[8px] text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all disabled:opacity-50 w-full sm:w-auto justify-center"
+                className="bg-[#168A45] hover:bg-[#127339] text-white px-7 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-xs hover:shadow-glow-primary active:scale-[0.99] transition-all disabled:opacity-50 w-full sm:w-auto justify-center cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                {dispatching ? 'Assigning...' : `Assign ${selectedComplaintIds.length} Task(s)`}
+                <span>{dispatching ? t('common.loading', 'Assigning...') : `Assign ${selectedComplaintIds.length} Task(s)`}</span>
               </button>
             </div>
 
@@ -634,35 +652,33 @@ const AssignWorker = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* TAB 2: ACTIVE ASSIGNMENTS & REASSIGNMENT DESK                             */}
-      {/* ========================================================================= */}
+      {/* TAB 2: ACTIVE ASSIGNMENTS & REASSIGNMENT DESK */}
       {activeTab === 'active_assignments' && (
         <div className="space-y-4">
           
           {/* Search Header */}
-          <div className="bg-white rounded-[10px] p-4 border border-slate-100 shadow-soft flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={activeSearch}
                 onChange={(e) => setActiveSearch(e.target.value)}
-                placeholder="Search assigned complaint or worker name..."
-                className="w-full pl-9 pr-3 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#168A45]"
+                placeholder={t('common.search', 'Search assigned complaint or worker name...')}
+                className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
               />
             </div>
 
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-slate-500 font-medium">
               Showing <strong>{assignedComplaints.length} active assignments</strong>
             </span>
           </div>
 
           {/* Active Assignments Table */}
-          <div className="bg-white rounded-[10px] border border-slate-100 shadow-soft overflow-hidden">
+          <div className="bg-white rounded-3xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
             {assignedComplaints.length === 0 ? (
               <EmptyState
-                title="No Active Assignments Found"
+                title={t('common.noData', 'No Active Assignments Found')}
                 description={
                   activeSearch
                     ? 'No assigned complaints match your search query.'
@@ -671,28 +687,28 @@ const AssignWorker = () => {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
+                <table className="w-full text-left border-collapse text-xs min-w-[650px]">
                   <thead>
-                    <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase text-[11px] bg-slate-50/60">
-                      <th className="py-3.5 px-4">Complaint</th>
-                      <th className="py-3.5 px-4">Category & Location</th>
-                      <th className="py-3.5 px-4">Priority</th>
-                      <th className="py-3.5 px-4">Assigned Sanitation Worker</th>
-                      <th className="py-3.5 px-4">Task Status</th>
-                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    <tr className="border-b border-slate-200/80 text-slate-500 font-bold uppercase text-[10px] tracking-wider bg-slate-50/80">
+                      <th className="py-3.5 px-4">{t('tables.complaintId', 'Complaint')}</th>
+                      <th className="py-3.5 px-4">{t('tables.location', 'Category & Location')}</th>
+                      <th className="py-3.5 px-4">{t('tables.priority', 'Priority')}</th>
+                      <th className="py-3.5 px-4">{t('tables.worker', 'Assigned Sanitation Worker')}</th>
+                      <th className="py-3.5 px-4">{t('tables.status', 'Task Status')}</th>
+                      <th className="py-3.5 px-4 text-right">{t('tables.actions', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {assignedComplaints.map((c) => (
                       <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
                         
-                        <td className="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap text-[11px]">
                           {c.id}
                         </td>
 
                         <td className="py-3.5 px-4 max-w-xs">
-                          <p className="font-semibold text-slate-800">{c.wasteType || c.category}</p>
-                          <p className="text-[11px] text-slate-500 truncate flex items-center gap-1">
+                          <p className="font-semibold text-slate-800">{t(`wasteTypes.${c.wasteType || c.category}`, c.wasteType || c.category)}</p>
+                          <p className="text-[11px] text-slate-500 truncate flex items-center gap-1 font-medium">
                             <MapPin className="w-3 h-3 text-emerald-600 shrink-0" />
                             {c.location || c.address}
                           </p>
@@ -707,7 +723,7 @@ const AssignWorker = () => {
                             <UserAvatar
                               user={{ name: c.assignedWorkerName || c.assignedDriverName }}
                               size="sm"
-                              className="w-7 h-7 text-[10px]"
+                              className="w-7 h-7 text-[10px] shadow-2xs"
                             />
                             <div>
                               <p className="font-bold text-slate-900">{c.assignedWorkerName || c.assignedDriverName || 'Assigned Worker'}</p>
@@ -717,7 +733,14 @@ const AssignWorker = () => {
                         </td>
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <StatusBadge status={c.status} />
+                          <div className="flex items-center gap-1.5">
+                            <StatusBadge status={c.displayStatus || c.status} />
+                            {c.isQueued && (
+                              <span className="text-[10px] text-purple-700 font-mono font-bold bg-purple-50 px-1.5 py-0.5 rounded border border-purple-200 shadow-2xs">
+                                Queue #{c.queuePosition}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
@@ -727,19 +750,19 @@ const AssignWorker = () => {
                               setReassignTarget(c);
                               setNewReassignWorkerId('');
                             }}
-                            className="px-2.5 py-1 text-xs font-semibold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 rounded-[6px] border border-emerald-200 inline-flex items-center gap-1 transition-colors"
+                            className="px-3 py-1.5 text-xs font-bold bg-emerald-50 text-emerald-800 hover:bg-emerald-100 rounded-xl border border-emerald-200 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
                           >
                             <RotateCcw className="w-3 h-3 text-emerald-600" />
-                            Reassign
+                            <span>Reassign</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setUnassignTarget(c)}
-                            className="px-2.5 py-1 text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-[6px] border border-rose-200 inline-flex items-center gap-1 transition-colors"
+                            className="px-3 py-1.5 text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 rounded-xl border border-rose-200 inline-flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
                           >
                             <UserX className="w-3 h-3 text-rose-600" />
-                            Unassign
+                            <span>Unassign</span>
                           </button>
                         </td>
 
@@ -754,42 +777,40 @@ const AssignWorker = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* REASSIGN WORKER MODAL                                                     */}
-      {/* ========================================================================= */}
+      {/* REASSIGN WORKER MODAL */}
       {reassignTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-[14px] max-w-lg w-full border border-slate-100 shadow-2xl overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-[calc(100vw-1.5rem)] sm:max-w-lg w-full border border-slate-200 shadow-2xl overflow-hidden animate-in zoom-in-95">
             
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
               <div className="flex items-center gap-2">
                 <RotateCcw className="w-4 h-4 text-emerald-600" />
-                <h3 className="font-bold text-sm text-slate-900">Reassign Sanitation Worker</h3>
+                <h3 className="font-bold text-xs sm:text-sm text-slate-900 font-heading">Reassign Sanitation Worker</h3>
               </div>
               <button
                 onClick={() => setReassignTarget(null)}
-                className="p-1 rounded text-slate-400 hover:text-slate-700"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleReassignSubmit} className="p-6 space-y-4 text-xs">
-              <div className="p-3 bg-slate-50 rounded-[8px] border border-slate-200 space-y-1">
-                <p><strong>Complaint:</strong> {reassignTarget.id} ({reassignTarget.wasteType})</p>
-                <p><strong>Currently Assigned:</strong> {reassignTarget.assignedWorkerName || reassignTarget.assignedDriverName || 'Worker'}</p>
-                <p className="text-slate-500">Location: {reassignTarget.location}</p>
+            <form onSubmit={handleReassignSubmit} className="p-4 sm:p-6 space-y-4 text-xs">
+              <div className="p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 space-y-1 font-medium">
+                <p><strong className="text-slate-900">Complaint:</strong> {reassignTarget.id} ({t(`wasteTypes.${reassignTarget.wasteType}`, reassignTarget.wasteType)})</p>
+                <p><strong className="text-slate-900">Currently Assigned:</strong> {reassignTarget.assignedWorkerName || reassignTarget.assignedDriverName || 'Worker'}</p>
+                <p className="text-slate-500 text-[11px]">Location: {reassignTarget.location}</p>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   Select New Sanitation Worker *
                 </label>
                 <select
                   value={newReassignWorkerId}
                   onChange={(e) => setNewReassignWorkerId(e.target.value)}
                   required
-                  className="w-full px-3 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 bg-white focus:ring-2 focus:ring-[#168A45]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                 >
                   <option value="">-- Choose New Sanitation Worker --</option>
                   {workers.map(w => (
@@ -800,20 +821,20 @@ const AssignWorker = () => {
                 </select>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+              <div className="pt-3.5 border-t border-slate-100 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setReassignTarget(null)}
-                  className="px-4 py-2 rounded-[8px] border border-slate-200 text-slate-600 hover:bg-slate-50"
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-bold cursor-pointer"
                 >
-                  Cancel
+                  {t('common.cancel', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={reassigning || !newReassignWorkerId}
-                  className="bg-[#168A45] hover:bg-[#127339] text-white px-5 py-2 rounded-[8px] font-bold"
+                  className="bg-[#168A45] hover:bg-[#127339] text-white px-5 py-2 rounded-xl font-bold shadow-xs transition-all cursor-pointer"
                 >
-                  {reassigning ? 'Reassigning...' : 'Confirm Reassignment'}
+                  {reassigning ? t('common.loading', 'Reassigning...') : 'Confirm Reassignment'}
                 </button>
               </div>
             </form>
@@ -822,9 +843,7 @@ const AssignWorker = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* UNASSIGN CONFIRMATION DIALOG                                              */}
-      {/* ========================================================================= */}
+      {/* UNASSIGN CONFIRMATION DIALOG */}
       <ConfirmDialog
         isOpen={Boolean(unassignTarget)}
         onClose={() => setUnassignTarget(null)}
@@ -840,15 +859,13 @@ const AssignWorker = () => {
         danger={true}
       />
 
-      {/* ========================================================================= */}
-      {/* DISPATCH CONFIRMATION DIALOG                                              */}
-      {/* ========================================================================= */}
+      {/* DISPATCH CONFIRMATION DIALOG */}
       <ConfirmDialog
         isOpen={showDispatchConfirm}
         onClose={() => setShowDispatchConfirm(false)}
         onConfirm={handleConfirmDispatch}
         title="Confirm Worker Assignment"
-        message={`Are you sure you want to assign ${selectedComplaintIds.length} complaint(s) to ${selectedWorkerObj?.name || 'the selected worker'}?`}
+        message={`Are you sure you want to assign ${selectedComplaintIds.length} complaint(s) to ${selectedWorkerObj?.name || 'the selected worker'}? ${selectedWorkerObj?.activeTasksCount > 0 ? `(Note: Worker is busy with ${selectedWorkerObj.activeTasksCount} task(s); these will be added to this worker's queue).` : '(Worker is currently free; will start immediately).'}`}
         confirmText={`Assign ${selectedComplaintIds.length} Task(s)`}
         loading={dispatching}
       />

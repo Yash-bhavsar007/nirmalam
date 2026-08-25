@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import LanguageSelector from './LanguageSelector';
 import AdminLoginModal from './AdminLoginModal';
-import { Menu, X, LogIn, LogOut } from 'lucide-react';
+import { Menu, X, LogIn, LogOut, Sparkles } from 'lucide-react';
 
 const REQUIRED_ADMIN_CLICKS = 5;
 const GESTURE_TIMEOUT_MS = 2000;
@@ -91,31 +91,31 @@ const Navbar = () => {
 
   return (
     <>
-      <header className="bg-dark text-white sticky top-0 z-50 shadow-md">
+      <header className="bg-[#0B1E23] text-white sticky top-0 z-50 transition-all border-b border-[#14333B] shadow-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-20">
+          <div className="flex items-center justify-between h-20 sm:h-22">
             
             {/* Logo Brand with Hidden 5-Click Admin Trigger */}
             <Link
               to="/"
               onClick={handleLogoInteraction}
-              className="flex items-center gap-3 group select-none touch-manipulation cursor-pointer"
-              title="Nirmalam"
+              className="flex items-center gap-3.5 group select-none touch-manipulation cursor-pointer"
+              title="Smart Waste Management System"
             >
-              <div className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center p-1.5 transition-transform group-hover:scale-105">
-                <img src="/logo.svg" alt="Nirmalam Logo" className="w-full h-full object-contain pointer-events-none" />
+              <div className="w-12 h-12 flex items-center justify-center transition-all duration-200 group-hover:scale-105">
+                <img src="/assets/nirmalam_logo.png" alt="Smart Waste Logo" className="w-full h-full object-contain pointer-events-none drop-shadow-sm" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-extrabold text-xl leading-tight block text-white tracking-wide">Nirmalam</span>
-                  <span className="text-xs text-emerald-400 font-semibold bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/30">निर्मलम</span>
+                  <span className="font-bold text-base sm:text-lg leading-tight block text-white tracking-tight font-heading">Smart Waste</span>
+                  <span className="text-[9px] text-emerald-300 font-semibold bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">निर्मलम</span>
                 </div>
-                <span className="text-xs text-slate-300 font-medium block">Clean City Initiative</span>
+                <span className="text-[11px] text-slate-300 font-normal block">Management System</span>
               </div>
             </Link>
 
             {/* Desktop Nav Links */}
-            <nav className="hidden md:flex items-center space-x-8">
+            <nav className="hidden md:flex items-center space-x-7">
               {navLinks.map((item) => (
                 <a
                   key={item.href}
@@ -140,7 +140,7 @@ const Navbar = () => {
               {user ? (
                 <button
                   onClick={logout}
-                  className="inline-flex items-center gap-1.5 bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white px-4 py-2 rounded-md font-medium text-xs transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-sm transition-colors cursor-pointer"
                   title={t('nav.logout', 'Logout')}
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -149,10 +149,10 @@ const Navbar = () => {
               ) : (
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-2 bg-[#168A45] hover:bg-[#127339] text-white px-5 py-2 rounded-md font-semibold text-xs transition-all shadow-sm"
+                  className="inline-flex items-center gap-2 bg-[#168A45] hover:bg-[#127339] text-white px-5 py-2 rounded-lg font-semibold text-sm transition-all shadow-xs hover:shadow-md active:scale-[0.99]"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  {t('nav.login', 'Login')}
+                  <span>{t('nav.login', 'Login')}</span>
                 </Link>
               )}
             </div>
@@ -162,7 +162,7 @@ const Navbar = () => {
               <LanguageSelector variant="dark" />
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="p-2 rounded-md text-slate-300 hover:text-white hover:bg-white/10 focus:outline-none cursor-pointer"
+                className="p-2 rounded-lg text-slate-200 hover:bg-white/10 focus:outline-none cursor-pointer"
                 aria-label="Toggle menu"
               >
                 {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -173,7 +173,7 @@ const Navbar = () => {
 
         {/* Mobile Drawer Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-[#09252A] border-t border-white/10 px-4 pt-3 pb-6 space-y-3">
+          <div className="md:hidden bg-white/95 backdrop-blur-md rounded-b-3xl border-b border-slate-200 px-5 pt-3 pb-6 space-y-2 absolute w-full left-0 shadow-dropdown">
             {navLinks.map((item) => (
               <a
                 key={item.name}
@@ -184,19 +184,19 @@ const Navbar = () => {
                     handleNavClick(item.href);
                   }
                 }}
-                className="block px-3 py-2.5 rounded-md text-base font-medium text-slate-200 hover:text-white hover:bg-white/5"
+                className="block px-3.5 py-2.5 rounded-xl text-sm font-bold text-slate-700 hover:text-emerald-800 hover:bg-emerald-50/60 transition-colors"
               >
                 {item.name}
               </a>
             ))}
-            <div className="pt-4 border-t border-white/10 flex flex-col gap-2">
+            <div className="pt-3 border-t border-slate-100 flex flex-col gap-2">
               {user ? (
                 <button
                   onClick={() => {
                     setMobileMenuOpen(false);
                     logout();
                   }}
-                  className="flex items-center justify-center gap-2 bg-white/10 text-white py-3 rounded-md font-medium cursor-pointer"
+                  className="flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-xs text-rose-600 bg-rose-50 hover:bg-rose-100 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
                   {t('nav.logout', 'Logout')}
@@ -205,10 +205,10 @@ const Navbar = () => {
                 <Link
                   to="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center justify-center gap-2 bg-[#168A45] text-white py-3 rounded-md font-medium text-center"
+                  className="flex items-center justify-center gap-2 bg-[#168A45] hover:bg-[#127339] text-white py-3 rounded-xl font-bold text-xs text-center shadow-xs transition-all"
                 >
                   <LogIn className="w-4 h-4" />
-                  Login to Portal
+                  <span>{t('nav.login', 'Login to Portal')}</span>
                 </Link>
               )}
             </div>

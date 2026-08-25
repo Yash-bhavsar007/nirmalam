@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -7,12 +7,14 @@ import { complaintService } from '../../services/complaintService';
 import { analyticsService } from '../../services/analyticsService';
 import { hotspotService } from '../../services/hotspotService';
 import { getCurrentLocation, searchAddress } from '../../utils/geoUtils';
-import StatCard from '../../components/StatCard';
 import StatusBadge from '../../components/StatusBadge';
 import MapComponent from '../../components/MapComponent';
 import ComplaintDetailsModal from '../../components/ComplaintDetailsModal';
+import CameraCaptureModal from '../../components/CameraCaptureModal';
 import Modal from '../../components/Modal';
 import Loading from '../../components/Loading';
+import useLiveLocation from '../../hooks/useLiveLocation';
+import { formatDateTime } from '../../utils/dateUtils';
 import {
   CheckCircle2,
   Clock,
@@ -24,12 +26,14 @@ import {
   Search,
   Crosshair,
   Route,
-  Sparkles,
-  Phone,
-  AlertTriangle,
   Check,
   Flame,
-  ArrowRight
+  ArrowRight,
+  Leaf,
+  FileText,
+  Users,
+  Truck,
+  Trash2
 } from 'lucide-react';
 
 const WorkerDashboard = () => {
@@ -68,82 +72,39 @@ const WorkerDashboard = () => {
   const [remarks, setRemarks] = useState('');
   const [proofPreview, setProofPreview] = useState('');
   const [proofFile, setProofFile] = useState(null);
+  const [proofCapturedAt, setProofCapturedAt] = useState('');
+  const [proofLocation, setProofLocation] = useState(null);
+  const [proofGps, setProofGps] = useState(null);
+  const [isProofCameraOpen, setIsProofCameraOpen] = useState(false);
   const [updating, setUpdating] = useState(false);
 
-  // 1. Acquire Real Device GPS Position or Saved Location
-  const fetchWorkerGps = useCallback(async (showToastNotice = false, forceDeviceGps = false) => {
-    setGpsRefreshing(true);
-    
-    // Check if user previously saved a location
-    if (!forceDeviceGps) {
-      try {
-        const saved = localStorage.getItem('worker_start_gps');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && parsed.latitude && parsed.longitude) {
-            setWorkerGps(parsed);
-            setGpsStatus('custom');
-            setGpsErrorMsg('');
-            setCustomLatInput(String(parsed.latitude));
-            setCustomLngInput(String(parsed.longitude));
-            if (showToastNotice) {
-              showToast(`Using start location: ${parsed.latitude.toFixed(4)}, ${parsed.longitude.toFixed(4)}`, 'info');
-            }
-            setGpsRefreshing(false);
-            return parsed;
-          }
-        }
-      } catch {
-        // Continue to device GPS
-      }
-    }
+  // 1. Continuous Live Location Tracking
+  const liveLocation = useLiveLocation(true);
 
-    try {
-      const pos = await getCurrentLocation({
-        highAccuracyTimeout: 10000,
-        standardTimeout: 12000,
-        allowIPFallback: true
-      });
-
-      const gpsData = {
-        latitude: pos.latitude,
-        longitude: pos.longitude,
-        accuracy: pos.accuracy,
-        source: pos.source || 'gps'
-      };
-
-      setWorkerGps(gpsData);
-      setCustomLatInput(String(pos.latitude));
-      setCustomLngInput(String(pos.longitude));
-      setGpsStatus(pos.source?.includes('ip') ? 'approximate' : 'ready');
-      setGpsErrorMsg('');
-      
-      if (showToastNotice) {
-        showToast(`Location updated: ${pos.latitude.toFixed(4)}, ${pos.longitude.toFixed(4)}`, 'success');
-      }
-      return gpsData;
-    } catch (err) {
-      console.warn('[Worker GPS Error]:', err.message);
-      if (err.code === 'PERMISSION_DENIED') {
-        setGpsStatus('denied');
-        setGpsErrorMsg('Location access blocked. Tap "Change Start" to set location.');
-      } else {
-        setGpsStatus('error');
-        setGpsErrorMsg('Could not find location. Tap "Change Start" to set location.');
-      }
-      if (showToastNotice) {
-        showToast('Location unavailable', 'error');
-      }
-      return null;
-    } finally {
-      setGpsRefreshing(false);
-    }
-  }, [showToast]);
-
-  // Initial GPS fetch on mount
+  // Sync Live Location to Worker State Automatically
   useEffect(() => {
-    fetchWorkerGps(false);
-  }, [fetchWorkerGps]);
+    if (liveLocation.latitude && liveLocation.longitude) {
+      const gpsData = {
+        latitude: liveLocation.latitude,
+        longitude: liveLocation.longitude,
+        accuracy: liveLocation.accuracy,
+        source: 'gps_live'
+      };
+      
+      if (gpsData.latitude !== workerGps?.latitude || gpsData.longitude !== workerGps?.longitude) {
+        setWorkerGps(gpsData);
+        setCustomLatInput(String(gpsData.latitude));
+        setCustomLngInput(String(gpsData.longitude));
+        setGpsStatus('ready');
+        setGpsErrorMsg('');
+      }
+    } else if (liveLocation.error) {
+      setGpsStatus('error');
+      setGpsErrorMsg('Live tracking lost. Attempting to reconnect...');
+    } else if (liveLocation.locating) {
+      setGpsStatus('locating');
+    }
+  }, [liveLocation.latitude, liveLocation.longitude, liveLocation.error, liveLocation.locating, workerGps?.latitude, workerGps?.longitude]);
 
   const [hotspotSummary, setHotspotSummary] = useState(null);
 
@@ -151,16 +112,14 @@ const WorkerDashboard = () => {
   const loadWorkerTasks = useCallback(async () => {
     setLoading(true);
     try {
-      const [myTasks, hotSum] = await Promise.all([
+      const [tasks, summary] = await Promise.all([
         complaintService.getComplaintsByWorker(),
         hotspotService.getHotspotSummary().catch(() => null)
       ]);
-      const taskList = Array.isArray(myTasks) ? myTasks : [];
-      setAssignedComplaints(taskList);
-      if (hotSum) setHotspotSummary(hotSum);
-    } catch (err) {
-      console.error(err);
-      showToast('Error loading tasks', 'error');
+      setAssignedComplaints(Array.isArray(tasks) ? tasks : []);
+      if (summary) setHotspotSummary(summary);
+    } catch {
+      showToast('Error loading assigned cleaning tasks', 'error');
     } finally {
       setLoading(false);
     }
@@ -170,93 +129,84 @@ const WorkerDashboard = () => {
     loadWorkerTasks();
   }, [user, loadWorkerTasks]);
 
-  // Active / Pending Tasks
   const activePendingComplaints = assignedComplaints.filter(
-    c => c.status !== 'Completed' && c.status !== 'Resolved' && c.status !== 'Rejected'
+    c => c.status !== 'Completed' && c.status !== 'Resolved'
   );
 
-  // 3. Route Calculation Handler
-  const handleOptimizeRoute = async (customGps = null) => {
+  // 3. Smart Route Optimization Calculation
+  const handleOptimizeRoute = useCallback(async (customStartCoords = null, silent = false) => {
     if (activePendingComplaints.length === 0) {
-      showToast('No pending tasks to route', 'info');
+      if (!silent) showToast('No pending tasks to route!', 'info');
+      setOptimizedRoute(null);
       return;
     }
 
     setOptimizing(true);
     try {
-      let currentGps = customGps || workerGps;
-      if (!currentGps || isNaN(currentGps.latitude) || isNaN(currentGps.longitude)) {
-        currentGps = await fetchWorkerGps(false);
+      const startPoint = customStartCoords || workerGps || (liveLocation.latitude && liveLocation.longitude ? {
+        latitude: liveLocation.latitude,
+        longitude: liveLocation.longitude
+      } : null);
+
+      const res = await analyticsService.optimizeRoute(
+        activePendingComplaints.map(c => c.id),
+        startPoint ? { latitude: startPoint.latitude, longitude: startPoint.longitude } : null
+      );
+
+      if (res && ((res.ordered_stops && res.ordered_stops.length > 0) || (res.stops && res.stops.length > 0))) {
+        setOptimizedRoute(res);
+        if (!silent) {
+          const stopsCount = res.ordered_stops?.length || res.stops?.length || 0;
+          showToast(`Route optimized! ${stopsCount} collection stops sequenced.`, 'success');
+        }
+      } else {
+        if (!silent) {
+          showToast('Route generated based on task priority order.', 'info');
+        }
       }
-
-      if (!currentGps || isNaN(currentGps.latitude) || isNaN(currentGps.longitude)) {
-        showToast('Please set your start location first.', 'error');
-        setOptimizing(false);
-        return;
-      }
-
-      const activeIds = activePendingComplaints.map(c => c.id || c.dbId);
-      const res = await analyticsService.optimizeRoute(activeIds, {
-        latitude: currentGps.latitude,
-        longitude: currentGps.longitude,
-        accuracy: currentGps.accuracy
-      });
-
-      setOptimizedRoute(res);
-      showToast('Best driving route ready!', 'success');
     } catch (err) {
-      console.error(err);
-      showToast(err.message || 'Could not calculate route', 'error');
+      if (!silent) {
+        showToast(err.message || 'Route calculation failed', 'error');
+      }
     } finally {
       setOptimizing(false);
     }
-  };
+  }, [activePendingComplaints, workerGps, liveLocation.latitude, liveLocation.longitude, showToast]);
 
-  // Auto-optimize once active tasks and GPS become available
-  const hasAutoOptimized = useRef(false);
+  // Auto-calculate route on initial load or when pending task count updates
   useEffect(() => {
-    if (!hasAutoOptimized.current && workerGps && activePendingComplaints.length > 0 && !loading) {
-      hasAutoOptimized.current = true;
-      handleOptimizeRoute(workerGps);
+    if (activePendingComplaints.length > 0 && !optimizedRoute && !optimizing) {
+      handleOptimizeRoute(null, true);
     }
-  }, [workerGps, activePendingComplaints.length, loading]);
+  }, [activePendingComplaints.length, handleOptimizeRoute, optimizedRoute, optimizing]);
 
-  // Set Custom Start Location Handler
-  const applyCustomStartLocation = (lat, lng, label = 'Start Location') => {
-    const numLat = parseFloat(lat);
-    const numLng = parseFloat(lng);
-    if (isNaN(numLat) || isNaN(numLng) || numLat < -90 || numLat > 90 || numLng < -180 || numLng > 180) {
-      showToast('Please provide valid coordinates.', 'error');
+  const applyCustomStartLocation = (lat, lng, label = 'Custom Station') => {
+    const latNum = parseFloat(lat);
+    const lngNum = parseFloat(lng);
+    if (isNaN(latNum) || isNaN(lngNum)) {
+      showToast('Invalid coordinates', 'error');
       return;
     }
 
-    const newLoc = {
-      latitude: numLat,
-      longitude: numLng,
-      accuracy: 5,
-      source: 'custom_pin',
-      label
+    const customGps = {
+      latitude: latNum,
+      longitude: lngNum,
+      label,
+      source: 'custom_station'
     };
 
-    setWorkerGps(newLoc);
+    setWorkerGps(customGps);
     setGpsStatus('custom');
     setGpsErrorMsg('');
-    setCustomLatInput(String(numLat));
-    setCustomLngInput(String(numLng));
     setIsAdjustLocModalOpen(false);
     setIsClickToSetStart(false);
+    showToast(`Start location updated: ${label}`, 'success');
 
-    try {
-      localStorage.setItem('worker_start_gps', JSON.stringify(newLoc));
-    } catch {
-      // Ignore
+    if (activePendingComplaints.length > 0) {
+      handleOptimizeRoute(customGps);
     }
-
-    showToast(`Start location set to: ${label}`, 'success');
-    handleOptimizeRoute(newLoc);
   };
 
-  // Address Search Handler in Location Modal
   const handleSearchAddress = async (e) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
@@ -306,17 +256,14 @@ const WorkerDashboard = () => {
     }
   };
 
-  const handleProofUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setProofFile(file);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setProofPreview(reader.result);
-        showToast('Photo added', 'info');
-      };
-      reader.readAsDataURL(file);
-    }
+  const handleLiveProofCaptured = (data) => {
+    setProofFile(data.file);
+    setProofPreview(data.previewUrl);
+    setProofCapturedAt(data.capturedAt || new Date().toISOString());
+    setProofLocation(data.location || null);
+    setProofGps({ latitude: data.latitude, longitude: data.longitude, accuracy: data.accuracy });
+    setIsProofCameraOpen(false);
+    showToast('📸 Live camera cleaning proof captured!', 'success');
   };
 
   // Handle Quick Status Update with Dynamic Route Update
@@ -324,13 +271,31 @@ const WorkerDashboard = () => {
     e.preventDefault();
     if (!statusUpdateTarget) return;
 
+    if (newStatus === 'Waste Collected' || newStatus === 'Resolved' || newStatus === 'Completed') {
+      if (!proofFile && !proofPreview) {
+        showToast('⚠️ Live camera proof photo is mandatory to complete this task. Please open the camera to capture real-time evidence.', 'error');
+        return;
+      }
+      if (!proofGps || proofGps.latitude == null || proofGps.longitude == null) {
+        showToast('⚠️ Real-time GPS location could not be verified. Please retake the live camera photo with Location enabled.', 'error');
+        return;
+      }
+    }
+
     setUpdating(true);
     try {
       await complaintService.updateStatus(
         statusUpdateTarget.id,
         newStatus,
         remarks || `Status updated by ${user?.name || 'Worker'}`,
-        proofFile || proofPreview
+        proofFile || proofPreview,
+        {
+          capturedAt: proofCapturedAt || new Date().toISOString(),
+          isLiveCapture: true,
+          latitude: proofGps?.latitude || null,
+          longitude: proofGps?.longitude || null,
+          location: proofLocation || null
+        }
       );
 
       showToast(`Task ${statusUpdateTarget.id} updated!`, 'success');
@@ -338,6 +303,9 @@ const WorkerDashboard = () => {
       setRemarks('');
       setProofPreview('');
       setProofFile(null);
+      setProofCapturedAt('');
+      setProofLocation(null);
+      setProofGps(null);
 
       // Refresh task list
       await loadWorkerTasks();
@@ -373,52 +341,59 @@ const WorkerDashboard = () => {
     : null;
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-5 pb-12 overflow-x-hidden">
       
-      {/* 1. TOP BAR: STARTING LOCATION & SIMPLE ACTION BUTTON */}
-      <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-100/70 text-emerald-800 flex items-center justify-center shrink-0">
-            <MapPin className="w-5 h-5" />
+      {/* 1. TOP GPS & VEHICLE START BAR */}
+      <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        
+        {/* GPS Status Indicator */}
+        <div className="flex items-center gap-3.5">
+          <div className={`w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-sm shrink-0 shadow-2xs ${
+            gpsStatus === 'ready' || gpsStatus === 'custom'
+              ? 'bg-emerald-50 text-[#168A45] border border-emerald-200'
+              : 'bg-amber-50 text-amber-600 border border-amber-200'
+          }`}>
+            <Navigation className="w-5 h-5 text-emerald-600" />
           </div>
+
           <div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-sm text-slate-900">Start Location</span>
+              <span className="font-bold text-sm text-slate-900 font-heading">Start Location</span>
               {gpsStatus === 'custom' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-sky-100 text-sky-800">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-200 shadow-2xs">
                   <Check className="w-3 h-3 text-sky-600" />
                   Saved Location
                 </span>
               ) : gpsStatus === 'ready' ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-emerald-100 text-emerald-800">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shadow-2xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
                   Live GPS
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-amber-100 text-amber-800">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 shadow-2xs">
                   Ready
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 font-medium">
               {workerGps ? (
                 <span>
                   {workerGps.label ? <strong>{workerGps.label} • </strong> : null}
                   {workerGps.latitude.toFixed(4)}, {workerGps.longitude.toFixed(4)}
                 </span>
               ) : (
-                <span>{gpsErrorMsg || 'Waiting for location...'}</span>
+                <span>{gpsErrorMsg || 'Waiting for location signal...'}</span>
               )}
             </p>
           </div>
         </div>
 
-        {/* Action Buttons - Large, Touch-Friendly */}
+        {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setIsAdjustLocModalOpen(true)}
-            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
           >
             <Edit3 className="w-4 h-4 text-slate-600" />
             <span>Change Start</span>
@@ -432,7 +407,7 @@ const WorkerDashboard = () => {
                 showToast('Tap anywhere on the map to set your start point', 'info');
               }
             }}
-            className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${
               isClickToSetStart
                 ? 'bg-amber-600 text-white shadow-xs ring-2 ring-amber-400'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
@@ -447,17 +422,17 @@ const WorkerDashboard = () => {
             type="button"
             onClick={() => handleOptimizeRoute()}
             disabled={optimizing || activePendingComplaints.length === 0}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#168A45] hover:bg-[#127339] active:scale-98 transition-all inline-flex items-center justify-center gap-2 shadow-xs cursor-pointer disabled:opacity-50"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-[#168A45] hover:bg-[#127339] active:scale-[0.99] transition-all inline-flex items-center justify-center gap-2 shadow-xs hover:shadow-glow-primary cursor-pointer disabled:opacity-50"
           >
             <Route className="w-4 h-4 text-emerald-200" />
-            <span>{optimizing ? 'Getting Route...' : 'Show Route'}</span>
+            <span>{optimizing ? 'Calculating Route...' : t('driver.optimizedRoute', 'Show Best Route')}</span>
           </button>
         </div>
       </div>
 
       {/* Map Click Active Alert */}
       {isClickToSetStart && (
-        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs shadow-xs">
+        <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs shadow-xs">
           <div className="flex items-center gap-2 font-medium">
             <Crosshair className="w-4 h-4 text-amber-700 animate-pulse shrink-0" />
             <span>Tap anywhere on the map to set your vehicle's starting point.</span>
@@ -467,72 +442,84 @@ const WorkerDashboard = () => {
             onClick={() => setIsClickToSetStart(false)}
             className="text-xs font-bold text-amber-900 underline hover:text-black cursor-pointer"
           >
-            Cancel
+            {t('common.cancel', 'Cancel')}
           </button>
         </div>
       )}
 
-      {/* 2. STATS ROW - LARGE & CLEAR */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-            <CheckSquare className="w-6 h-6" />
+      {/* 2. STATS ROW */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3.5 text-center sm:text-left min-w-0">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-blue-50 text-blue-600 border border-blue-200/70 flex items-center justify-center shrink-0 shadow-2xs">
+            <CheckSquare className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">Today's Tasks</p>
-            <p className="text-xl font-extrabold text-slate-900 mt-0.5">{assignedToday}</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">Done</p>
-            <p className="text-xl font-extrabold text-emerald-700 mt-0.5">{completedToday}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate" title={t('driver.assignedToday', 'Assigned Today')}>
+              {t('driver.assignedToday', 'Assigned Today')}
+            </p>
+            <p className="text-xl sm:text-3xl font-extrabold text-slate-900 mt-0.5 font-heading leading-tight">
+              {assignedToday}
+            </p>
           </div>
         </div>
 
-        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-xs flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-            <Clock className="w-6 h-6" />
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3.5 text-center sm:text-left min-w-0">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-50 text-[#168A45] border border-emerald-200/70 flex items-center justify-center shrink-0 shadow-2xs">
+            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
-          <div>
-            <p className="text-xs font-medium text-slate-500">To Clean</p>
-            <p className="text-xl font-extrabold text-amber-700 mt-0.5">{pendingToday}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate" title={t('driver.completedToday', 'Completed Today')}>
+              {t('driver.completedToday', 'Completed Today')}
+            </p>
+            <p className="text-xl sm:text-3xl font-extrabold text-[#168A45] mt-0.5 font-heading leading-tight">
+              {completedToday}
+            </p>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl p-3 sm:p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row items-center sm:items-center gap-2 sm:gap-3.5 text-center sm:text-left min-w-0">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-600 border border-amber-200/70 flex items-center justify-center shrink-0 shadow-2xs">
+            <Clock className="w-4 h-4 sm:w-5 sm:h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider truncate" title={t('driver.pendingTasks', 'Pending')}>
+              {t('driver.pendingTasks', 'Pending')}
+            </p>
+            <p className="text-xl sm:text-3xl font-extrabold text-[#E05638] mt-0.5 font-heading leading-tight">
+              {pendingToday}
+            </p>
           </div>
         </div>
       </div>
 
       {/* HIGH WASTE ZONES BANNER */}
       {hotspotSummary && (
-        <div className="bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-emerald-500/10 rounded-xl p-4 border border-rose-200/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-500 text-white flex items-center justify-center font-bold shrink-0 shadow-xs">
+        <div className="bg-linear-to-r from-rose-50 via-amber-50/50 to-emerald-50 rounded-2xl p-5 border border-rose-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-rose-500 text-white flex items-center justify-center font-bold shrink-0 shadow-xs">
               <Flame className="w-5 h-5 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-extrabold text-slate-900 text-sm">
-                  High Waste Cleanup Zones
+                <h3 className="font-bold text-slate-900 text-sm font-heading">
+                  {t('hotspots.title', 'High Waste Cleanup Hotspots')}
                 </h3>
-                <span className="bg-rose-100 text-rose-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
-                  {hotspotSummary.highRisk || 0} Urgent Spots
+                <span className="bg-rose-100 text-rose-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase">
+                  {hotspotSummary.highRisk || 0} {t('priority.High', 'Urgent Areas')}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Check nearby waste buildup areas and get driving directions.
+              <p className="text-xs text-slate-600 mt-0.5 font-medium">
+                Check nearby waste accumulation zones and plan ahead.
               </p>
             </div>
           </div>
 
           <Link
             to="/worker/hotspots"
-            className="px-4 py-2.5 bg-[#168A45] hover:bg-[#127339] text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors shrink-0 cursor-pointer"
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors shrink-0 cursor-pointer"
           >
-            <span>View Waste Zones</span>
-            <ArrowRight className="w-4 h-4 text-emerald-200" />
+            <span>{t('hotspots.title', 'View Waste Zones')}</span>
+            <ArrowRight className="w-4 h-4 text-emerald-400" />
           </Link>
         </div>
       )}
@@ -541,16 +528,18 @@ const WorkerDashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         
         {/* Left Column: Tasks */}
-        <div className="lg:col-span-6 bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
               <div>
-                <h2 className="text-base font-bold text-slate-900 tracking-tight">Today's Tasks</h2>
-                <p className="text-xs text-slate-500">
-                  {activePendingComplaints.length} spots waiting for pickup
+                <h2 className="text-base font-bold text-slate-900 tracking-tight font-heading">
+                  {t('driver.todayTasks', "Today's Assigned Tasks")}
+                </h2>
+                <p className="text-xs text-slate-500 font-medium">
+                  {activePendingComplaints.length} spots queued for collection
                 </p>
               </div>
-              <span className="text-xs font-bold text-[#168A45] bg-[#EAF7EE] px-3 py-1 rounded-full border border-emerald-200">
+              <span className="text-xs font-bold text-[#168A45] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200 shadow-2xs">
                 {activePendingComplaints.length} Active
               </span>
             </div>
@@ -558,11 +547,11 @@ const WorkerDashboard = () => {
             {/* Task List */}
             <div className="space-y-3 max-h-[600px] overflow-y-auto pr-1">
               {assignedComplaints.length === 0 ? (
-                <div className="text-center py-14 text-slate-400 text-xs bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                <div className="text-center py-14 text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200 font-medium">
                   <CheckSquare className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-                  <p className="font-bold text-slate-700 text-sm">No Tasks Assigned</p>
+                  <p className="font-bold text-slate-700 text-sm">{t('common.noData', 'No Tasks Assigned')}</p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Tasks assigned to you will show here.
+                    Tasks assigned to you by administrators will appear here.
                   </p>
                 </div>
               ) : (
@@ -576,11 +565,11 @@ const WorkerDashboard = () => {
                   return (
                     <div
                       key={item.id}
-                      className={`p-4 rounded-xl border transition-all space-y-3 ${
+                      className={`p-4 rounded-2xl border transition-all space-y-3 ${
                         isCompleted
                           ? 'bg-slate-50/80 border-slate-200 opacity-75'
                           : stopItem?.stop_number === 1
-                          ? 'bg-emerald-50/40 border-emerald-300 shadow-xs ring-1 ring-emerald-400/40'
+                          ? 'bg-emerald-50/40 border-emerald-300 shadow-2xs ring-1 ring-emerald-400/40'
                           : 'bg-white border-slate-200/80 hover:border-slate-300 shadow-2xs'
                       }`}
                     >
@@ -591,31 +580,31 @@ const WorkerDashboard = () => {
                               Stop #{stopItem.stop_number}
                             </span>
                           )}
-                          <span className="font-extrabold text-sm text-slate-900">{item.id}</span>
+                          <span className="font-mono font-bold text-xs text-slate-900">{item.id}</span>
                         </div>
                         <StatusBadge status={item.status} />
                       </div>
 
                       {/* Location & Details */}
-                      <div className="text-xs text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200/60 space-y-1">
-                        <p className="font-bold text-slate-900 text-sm flex items-start gap-1.5">
+                      <div className="text-xs text-slate-700 bg-slate-50/80 p-3.5 rounded-xl border border-slate-200/60 space-y-1">
+                        <p className="font-bold text-slate-900 text-xs flex items-start gap-1.5 font-heading break-words">
                           <MapPin className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                           <span>{item.location || item.address}</span>
                         </p>
-                        <p className="text-slate-600 pl-5">
-                          {item.description || `${item.wasteType || item.category || 'Garbage'} Waste`}
+                        <p className="text-slate-600 pl-5 font-medium break-words">
+                          {item.description || `${t(`wasteTypes.${item.wasteType || item.category}`, item.wasteType || item.category || 'Garbage')} Waste`}
                         </p>
                       </div>
 
-                      {/* Action Buttons - Large and Touch Friendly */}
+                      {/* Action Buttons */}
                       <div className="flex items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => handleNavigate(item)}
-                          className="flex-1 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold py-2.5 px-3 rounded-lg transition-colors inline-flex items-center justify-center gap-1.5 border border-sky-200 cursor-pointer"
+                          className="flex-1 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold py-2.5 px-3 rounded-xl transition-colors inline-flex items-center justify-center gap-1.5 border border-sky-200 cursor-pointer shadow-2xs"
                         >
                           <Navigation className="w-4 h-4" />
-                          Navigate
+                          <span>Navigate</span>
                         </button>
 
                         <button
@@ -624,19 +613,19 @@ const WorkerDashboard = () => {
                             setStatusUpdateTarget(item);
                             setNewStatus(item.status === 'Completed' ? 'Completed' : 'On the Way');
                           }}
-                          className="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-2.5 px-3 rounded-lg transition-colors border border-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="flex-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold py-2.5 px-3 rounded-xl transition-colors border border-emerald-200 inline-flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          Update
+                          <span>Update</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleViewOnMap(item)}
-                          className="bg-[#168A45] hover:bg-[#127339] text-white text-xs font-bold py-2.5 px-3 rounded-lg transition-colors shadow-2xs cursor-pointer"
+                          className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2.5 px-3.5 rounded-xl transition-colors shadow-2xs cursor-pointer"
                           title="Show on map"
                         >
-                          Map
+                          <span>Map</span>
                         </button>
                       </div>
                     </div>
@@ -648,29 +637,59 @@ const WorkerDashboard = () => {
         </div>
 
         {/* Right Column: Route Map */}
-        <div id="worker-route-map" className="lg:col-span-6 bg-white rounded-xl p-5 border border-slate-200/80 shadow-xs flex flex-col space-y-4">
+        <div id="worker-route-map" className="lg:col-span-6 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col space-y-4">
           
           {/* Header */}
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
               <div className="flex items-center gap-2">
                 <Route className="w-5 h-5 text-emerald-600" />
-                <h2 className="text-base font-bold text-slate-900 tracking-tight">
-                  Driving Route Map
+                <h2 className="text-base font-bold text-slate-900 tracking-tight font-heading">
+                  {t('driver.driverDesk', 'Driving Route Map')}
                 </h2>
               </div>
               <span className="text-xs text-slate-500 font-medium">
-                Shortest path from your start location
+                Shortest collection path calculated from your current start location
               </span>
             </div>
           </div>
 
-          {/* Next Stop Highlight - Large & Clear */}
+          {/* Route Summary Pill Badges */}
+          {optimizedRoute && ((optimizedRoute.totalDistanceKm || 0) > 0 || (optimizedRoute.total_distance_km || 0) > 0) && (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-2.5 rounded-2xl border border-slate-200/80 text-xs">
+              <div className="text-center p-1.5 bg-white rounded-xl shadow-2xs border border-slate-100">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">Stops</span>
+                <span className="font-extrabold text-slate-900 font-heading">
+                  {optimizedRoute.total_stops || optimizedRoute.ordered_stops?.length || 0}
+                </span>
+              </div>
+              <div className="text-center p-1.5 bg-white rounded-xl shadow-2xs border border-slate-100">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">Distance</span>
+                <span className="font-extrabold text-sky-700 font-heading">
+                  {optimizedRoute.totalDistanceKm || optimizedRoute.total_distance_km} km
+                </span>
+              </div>
+              <div className="text-center p-1.5 bg-white rounded-xl shadow-2xs border border-slate-100">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">Est. Drive</span>
+                <span className="font-extrabold text-amber-700 font-heading">
+                  {optimizedRoute.totalDurationMinutes || optimizedRoute.total_duration_minutes} min
+                </span>
+              </div>
+              <div className="text-center p-1.5 bg-white rounded-xl shadow-2xs border border-slate-100">
+                <span className="text-[10px] text-slate-400 font-bold block uppercase">CO₂ Saved</span>
+                <span className="font-extrabold text-[#168A45] font-heading">
+                  {optimizedRoute.co2ReductionKg || optimizedRoute.co2_reduction_kg || 0} kg
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Next Stop Highlight */}
           {nextStop && (
-            <div className="bg-emerald-50/80 border border-emerald-300 rounded-xl p-4 text-xs text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 font-bold text-emerald-950 text-sm">
-                  <span className="bg-emerald-600 text-white text-xs px-2 py-0.5 rounded-full font-extrabold">Next Stop #1</span>
+            <div className="bg-emerald-50/80 border border-emerald-300 rounded-2xl p-4 text-xs text-emerald-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 font-bold text-emerald-950 text-sm font-heading">
+                  <span className="bg-emerald-600 text-white text-xs px-2.5 py-0.5 rounded-full font-bold">Next Stop #1</span>
                   <span>{nextStop.id}</span>
                 </div>
                 <p className="text-xs text-emerald-900 flex items-center gap-1.5 font-medium">
@@ -683,19 +702,19 @@ const WorkerDashboard = () => {
                 <button
                   type="button"
                   onClick={() => handleNavigate(nextStop)}
-                  className="w-full sm:w-auto px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                  className="w-full sm:w-auto px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold text-xs rounded-xl shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Navigation className="w-4 h-4" />
-                  Start Navigation
+                  <span>Start Navigation</span>
                 </button>
               </div>
             </div>
           )}
 
           {/* Interactive Map */}
-          <div className="flex-1 min-h-[460px] relative rounded-xl overflow-hidden border border-slate-200">
+          <div className="flex-1 min-h-[460px] relative rounded-2xl overflow-hidden border border-slate-200">
             {loading ? (
-              <Loading text="Loading map..." />
+              <Loading text={t('common.loading', 'Loading route map...')} />
             ) : (
               <MapComponent
                 complaints={activePendingComplaints}
@@ -716,6 +735,62 @@ const WorkerDashboard = () => {
 
         </div>
 
+      </div>
+
+      {/* 5-STEP HOW IT WORKS FLOW */}
+      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+        <div className="text-center mb-8">
+          <h2 className="text-2xl font-bold text-[#111827] tracking-tight font-heading">
+            {t('home.workflowTitle', 'How It Works')}
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-5 gap-6 text-center">
+          {/* Step 1 */}
+          <div className="flex flex-col items-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#168A45] border border-emerald-100 flex items-center justify-center mb-3 shadow-2xs">
+              <FileText className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-[#111827] mb-1 font-heading">1. {t('home.step1Title', 'Report Waste')}</h4>
+            <p className="text-xs text-[#6B7280] leading-relaxed">{t('home.step1Desc', 'Citizen reports waste with photo & location.')}</p>
+          </div>
+
+          {/* Step 2 */}
+          <div className="flex flex-col items-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#168A45] border border-emerald-100 flex items-center justify-center mb-3 shadow-2xs">
+              <Users className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-[#111827] mb-1 font-heading">2. {t('home.step2Title', 'Admin Reviews')}</h4>
+            <p className="text-xs text-[#6B7280] leading-relaxed">{t('home.step2Desc', 'Admin verifies and assigns to driver.')}</p>
+          </div>
+
+          {/* Step 3 */}
+          <div className="flex flex-col items-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#168A45] border border-emerald-100 flex items-center justify-center mb-3 shadow-2xs">
+              <Truck className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-[#111827] mb-1 font-heading">3. {t('home.step3Title', 'Driver Assigned')}</h4>
+            <p className="text-xs text-[#6B7280] leading-relaxed">{t('home.step3Desc', 'Driver receives the task and collects waste.')}</p>
+          </div>
+
+          {/* Step 4 */}
+          <div className="flex flex-col items-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#168A45] border border-emerald-100 flex items-center justify-center mb-3 shadow-2xs">
+              <Clock className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-[#111827] mb-1 font-heading">4. {t('home.step4Title', 'Update Status')}</h4>
+            <p className="text-xs text-[#6B7280] leading-relaxed">{t('home.step4Desc', 'Driver updates status after collection.')}</p>
+          </div>
+
+          {/* Step 5 */}
+          <div className="flex flex-col items-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-50 text-[#168A45] border border-emerald-100 flex items-center justify-center mb-3 shadow-2xs">
+              <Leaf className="w-6 h-6" />
+            </div>
+            <h4 className="text-sm font-bold text-[#111827] mb-1 font-heading">5. {t('home.ctaTitle', 'Cleaner City')}</h4>
+            <p className="text-xs text-[#6B7280] leading-relaxed">{t('home.ctaSubtitle', 'We all contribute for a cleaner environment.')}</p>
+          </div>
+        </div>
       </div>
 
       {/* Adjust Start Location Modal */}
@@ -744,7 +819,7 @@ const WorkerDashboard = () => {
                   key={idx}
                   type="button"
                   onClick={() => applyCustomStartLocation(p.lat, p.lng, p.label)}
-                  className="p-3 text-left rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 transition-all cursor-pointer"
+                  className="p-3 text-left rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 transition-all cursor-pointer shadow-2xs"
                 >
                   <p className="font-bold text-slate-900 truncate">{p.label}</p>
                   <p className="text-[11px] text-slate-500 font-mono mt-0.5">{p.lat.toFixed(4)}, {p.lng.toFixed(4)}</p>
@@ -755,7 +830,7 @@ const WorkerDashboard = () => {
 
           {/* Search Area */}
           <div>
-            <label className="block font-bold text-slate-800 mb-2">Search Area / Landmark</label>
+            <label className="block font-bold text-slate-800 mb-1.5">Search Area / Landmark</label>
             <form onSubmit={handleSearchAddress} className="flex gap-2">
               <div className="relative flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -764,15 +839,15 @@ const WorkerDashboard = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="e.g. Sector 24, Infocity, Kudasan..."
-                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs text-slate-800 shadow-2xs font-medium"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searching || !searchQuery.trim()}
-                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+                className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 shrink-0 shadow-xs"
               >
-                {searching ? 'Searching...' : 'Search'}
+                {searching ? t('common.loading', 'Searching...') : t('common.search', 'Search')}
               </button>
             </form>
 
@@ -798,29 +873,29 @@ const WorkerDashboard = () => {
           </div>
 
           {/* Manual Coordinate Input */}
-          <div className="pt-2 border-t border-slate-100">
+          <div className="pt-3 border-t border-slate-100">
             <label className="block font-bold text-slate-800 mb-1.5">Or Enter Coordinates</label>
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <span className="text-[11px] text-slate-500 block mb-0.5">Latitude</span>
+                <span className="text-[11px] text-slate-500 block mb-0.5 font-medium">Latitude</span>
                 <input
                   type="number"
                   step="any"
                   value={customLatInput}
                   onChange={(e) => setCustomLatInput(e.target.value)}
                   placeholder="23.2450"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono shadow-2xs"
                 />
               </div>
               <div>
-                <span className="text-[11px] text-slate-500 block mb-0.5">Longitude</span>
+                <span className="text-[11px] text-slate-500 block mb-0.5 font-medium">Longitude</span>
                 <input
                   type="number"
                   step="any"
                   value={customLngInput}
                   onChange={(e) => setCustomLngInput(e.target.value)}
                   placeholder="72.6450"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono shadow-2xs"
                 />
               </div>
             </div>
@@ -838,7 +913,7 @@ const WorkerDashboard = () => {
               className="text-xs font-bold text-sky-700 hover:text-sky-900 inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Crosshair className="w-4 h-4" />
-              Tap directly on map
+              <span>Tap directly on map</span>
             </button>
 
             <div className="flex gap-2">
@@ -847,7 +922,7 @@ const WorkerDashboard = () => {
                 onClick={() => setIsAdjustLocModalOpen(false)}
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs cursor-pointer"
               >
-                Cancel
+                {t('common.cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -855,7 +930,7 @@ const WorkerDashboard = () => {
                 disabled={!customLatInput || !customLngInput}
                 className="px-5 py-2 bg-[#168A45] hover:bg-[#127339] text-white rounded-xl font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
               >
-                Save
+                {t('profile.saveProfile', 'Save')}
               </button>
             </div>
           </div>
@@ -870,18 +945,18 @@ const WorkerDashboard = () => {
         maxWidth="max-w-md"
       >
         <form onSubmit={handleUpdateStatusSubmit} className="space-y-4">
-          <div className="p-3.5 bg-slate-50 rounded-xl text-xs text-slate-800 space-y-1.5 border border-slate-200/60">
-            <p><strong>Location:</strong> {statusUpdateTarget?.location || statusUpdateTarget?.address}</p>
-            <p><strong>Current Status:</strong> <StatusBadge status={statusUpdateTarget?.status} /></p>
+          <div className="p-3.5 bg-slate-50 rounded-2xl text-xs text-slate-800 space-y-1.5 border border-slate-200/60 font-medium">
+            <p><strong className="text-slate-900">{t('tables.location', 'Location')}:</strong> {statusUpdateTarget?.location || statusUpdateTarget?.address}</p>
+            <p><strong className="text-slate-900">{t('tables.status', 'Current Status')}:</strong> <StatusBadge status={statusUpdateTarget?.status} /></p>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Select New Status</label>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">{t('tables.status', 'Select New Status')}</label>
             <select
               value={newStatus}
               onChange={(e) => setNewStatus(e.target.value)}
               required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs font-medium text-slate-800 bg-white"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs font-bold text-slate-800 bg-white shadow-2xs"
             >
               <option value="Accepted">Accepted (Task Acknowledged)</option>
               <option value="On the Way">On the Way (Driving to location)</option>
@@ -891,48 +966,151 @@ const WorkerDashboard = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Note (Optional)</label>
+            <label className="block text-xs font-bold text-slate-800 mb-1.5">{t('citizen.description', 'Note (Optional)')}</label>
             <textarea
               value={remarks}
               onChange={(e) => setRemarks(e.target.value)}
               rows={2}
-              placeholder="e.g. Area cleaned completely."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800"
+              placeholder={t('modals.statusRemarksPlaceholder', 'e.g. Area cleaned completely.')}
+              className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 text-xs text-slate-800 shadow-2xs font-medium resize-none"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">Add Photo (Optional)</label>
-            <div className="flex items-center gap-3">
-              <label className="cursor-pointer bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs px-3.5 py-2.5 rounded-xl font-bold inline-flex items-center gap-1.5 transition-colors border border-slate-200">
-                <Camera className="w-4 h-4 text-slate-600" />
-                <span>Choose Photo</span>
-                <input type="file" accept="image/*" onChange={handleProofUpload} className="hidden" />
-              </label>
-              <span className="text-xs text-slate-500">
-                {proofPreview ? 'Photo attached' : 'No photo chosen'}
+            <label className="block text-xs font-bold text-slate-800 mb-1.5 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-bold text-slate-900">
+                <Camera className="w-4 h-4 text-emerald-600" />
+                <span>{t('driver.uploadProof', 'Cleaned Area Photo (Live Camera Only)')}</span>
               </span>
-            </div>
+              {(newStatus === 'Resolved' || newStatus === 'Waste Collected' || newStatus === 'Completed') ? (
+                <span className="text-[10px] text-rose-600 font-extrabold uppercase tracking-wider bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-300">
+                  Mandatory for Completion
+                </span>
+              ) : (
+                <span className="text-[10px] text-slate-400 font-semibold">
+                  Live Camera
+                </span>
+              )}
+            </label>
+
+            {!proofPreview ? (
+              <button
+                type="button"
+                onClick={() => setIsProofCameraOpen(true)}
+                className={`w-full text-xs px-4 py-3.5 rounded-2xl font-bold flex items-center justify-center gap-3 transition-all border-2 border-dashed shadow-2xs cursor-pointer group ${
+                  (newStatus === 'Resolved' || newStatus === 'Waste Collected' || newStatus === 'Completed')
+                    ? 'bg-rose-50/60 hover:bg-rose-100/60 text-rose-700 border-rose-300 hover:border-rose-500'
+                    : 'bg-emerald-50 hover:bg-emerald-100 text-[#168A45] border-emerald-300 hover:border-emerald-500'
+                }`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0 ${
+                  (newStatus === 'Resolved' || newStatus === 'Waste Collected' || newStatus === 'Completed')
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-emerald-600 text-white'
+                }`}>
+                  <Camera className="w-5 h-5" />
+                </div>
+                <div className="text-left">
+                  <span className="block font-bold text-xs text-slate-900">
+                    Open Live Camera to Capture Proof
+                  </span>
+                  <span className="block text-[10px] text-slate-500 font-normal">
+                    {(newStatus === 'Resolved' || newStatus === 'Waste Collected' || newStatus === 'Completed')
+                      ? '⚠️ Live camera snapshot required to complete task'
+                      : 'Point camera at cleaned site with automatic live timestamp'}
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <div className="p-3.5 bg-emerald-50/90 rounded-2xl border border-emerald-300 flex items-center justify-between gap-3 shadow-2xs">
+                <div className="flex items-center gap-3 min-w-0">
+                  <img
+                    src={proofPreview}
+                    alt="Live Proof"
+                    className="w-14 h-14 rounded-xl object-cover border border-emerald-300 shrink-0 shadow-2xs ring-2 ring-emerald-400"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 truncate">Live Proof Captured</p>
+                    <span className="text-[10px] text-emerald-800 font-bold flex items-center gap-1 mt-0.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                      Live Camera Verified • {formatDateTime(proofCapturedAt)}
+                    </span>
+                    {proofLocation && (
+                      <span className="text-[9px] text-slate-500 block truncate mt-0.5">
+                        📍 {proofLocation}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setIsProofCameraOpen(true)}
+                    className="px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-[#168A45] rounded-xl transition-colors cursor-pointer text-xs font-bold flex items-center gap-1"
+                    title="Retake live photo"
+                  >
+                    <Camera className="w-3.5 h-3.5" />
+                    <span>Retake</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProofPreview('');
+                      setProofFile(null);
+                      setProofCapturedAt('');
+                      setProofLocation(null);
+                      setProofGps(null);
+                    }}
+                    className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+                    title="Remove photo"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-2.5 pt-3.5 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setStatusUpdateTarget(null)}
+              onClick={() => {
+                setStatusUpdateTarget(null);
+                setProofPreview('');
+                setProofFile(null);
+                setProofCapturedAt('');
+                setProofLocation(null);
+                setProofGps(null);
+              }}
               className="px-4 py-2.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl cursor-pointer"
             >
-              Cancel
+              {t('common.cancel', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={updating}
-              className="px-5 py-2.5 text-xs font-bold text-white bg-[#168A45] hover:bg-[#127339] rounded-xl shadow-xs cursor-pointer"
+              className={`px-5 py-2.5 text-xs font-bold text-white rounded-xl shadow-xs transition-all cursor-pointer ${
+                ((newStatus === 'Waste Collected' || newStatus === 'Resolved' || newStatus === 'Completed') && !proofFile && !proofPreview)
+                  ? 'bg-slate-400 hover:bg-slate-500 opacity-90'
+                  : 'bg-[#168A45] hover:bg-[#127339] hover:shadow-glow-primary active:scale-[0.99]'
+              }`}
             >
-              {updating ? 'Saving...' : 'Save & Done'}
+              {updating
+                ? t('common.loading', 'Saving...')
+                : ((newStatus === 'Waste Collected' || newStatus === 'Resolved' || newStatus === 'Completed') && !proofFile && !proofPreview)
+                ? 'Capture Live Proof to Complete'
+                : 'Save & Done'}
             </button>
           </div>
         </form>
       </Modal>
+
+      {/* Live Proof Camera Modal */}
+      <CameraCaptureModal
+        isOpen={isProofCameraOpen}
+        onClose={() => setIsProofCameraOpen(false)}
+        onCapture={handleLiveProofCaptured}
+      />
 
       {/* Details Modal */}
       <ComplaintDetailsModal

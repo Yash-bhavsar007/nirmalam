@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <circle cx="50" cy="50" r="48" fill="#168A45" />
+  <circle cx="50" cy="50" r="42" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="4 2" opacity="0.4" />
+  <!-- Recycling Leaves / Arrows -->
+  <path d="M50 20 L58 34 H42 Z" fill="#FFFFFF" />
+  <path d="M50 26 C63 26 74 37 74 50 C74 56 71 62 67 67 L59 59 C61 56 63 53 63 50 C63 43 57 37 50 37 Z" fill="#FFFFFF" />
+  <path d="M76 68 L62 76 V60 Z" fill="#FFFFFF" />
+  <path d="M68 70 C58 78 44 78 35 71 L42 61 C47 65 54 66 60 62 Z" fill="#FFFFFF" />
+  <path d="M24 52 L24 68 L38 60 Z" fill="#FFFFFF" />
+  <path d="M26 48 C26 39 33 30 43 27 L46 38 C40 40 37 45 37 50 Z" fill="#FFFFFF" />
+  <!-- Center Leaf -->
+  <path d="M50 38 C50 38 60 48 50 62 C40 48 50 38 50 38 Z" fill="#EAF7EE" />
+  <path d="M50 42 V58" stroke="#168A45" stroke-width="2" stroke-linecap="round" />
+</svg>

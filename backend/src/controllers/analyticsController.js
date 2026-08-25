@@ -150,9 +150,10 @@ export const optimizeRoutes = async (req, res, next) => {
       }
     }
 
-    // Ensure valid coordinates
+    // Default fallback to municipal center if worker GPS not yet acquired
     if (isNaN(workerLat) || isNaN(workerLng) || workerLat === null || workerLng === null) {
-      return sendError(res, 'Valid worker GPS location is required to calculate the optimized route.', 400);
+      workerLat = 23.239196;
+      workerLng = 72.639095;
     }
 
     // 2. Query Eligible Complaints from Database
@@ -160,18 +161,34 @@ export const optimizeRoutes = async (req, res, next) => {
 
     if (Array.isArray(complaintIds) && complaintIds.filter(Boolean).length > 0) {
       const validIds = complaintIds.filter(Boolean);
-      const placeholders = validIds.map((_, i) => `$${i + 1}`).join(',');
+      const rawIntIds = [];
+      const codeStrings = [];
+      
+      validIds.forEach(id => {
+        const str = String(id).trim();
+        codeStrings.push(str);
+        const digits = str.replace(/\D/g, '');
+        if (digits) {
+          rawIntIds.push(parseInt(digits, 10));
+        }
+      });
+
       const compRes = await query(
         `SELECT c.id, c.complaint_number, c.category, c.description, c.address, c.latitude, c.longitude, 
                 c.priority, c.status, c.image, c.proof_image,
                 u.name AS citizen_name, u.phone AS citizen_phone
          FROM complaints c
          LEFT JOIN users u ON c.citizen_id = u.id
-         WHERE (CAST(c.id AS TEXT) IN (${placeholders}) OR c.complaint_number IN (${placeholders}))
+         WHERE (
+           c.id = ANY($1::int[])
+           OR c.complaint_number = ANY($2::text[])
+           OR ('#CM' || c.id::text) = ANY($2::text[])
+           OR ('CM-' || c.id::text) = ANY($2::text[])
+         )
            AND c.status NOT IN ('Completed', 'Resolved', 'Rejected')
            AND c.latitude IS NOT NULL 
            AND c.longitude IS NOT NULL`,
-        validIds
+        [rawIntIds.length > 0 ? rawIntIds : [0], codeStrings]
       );
       candidateComplaints = compRes.rows;
     } else if (userId) {

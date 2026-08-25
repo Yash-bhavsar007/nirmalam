@@ -82,6 +82,38 @@ export const authService = {
       currentPassword,
       newPassword
     });
+  },
+
+  // WhatsApp OTP Authentication Methods
+  sendWhatsAppOTP: async (phone, purpose = 'login', portalRole = 'citizen', email = '') => {
+    return await apiClient.post('/auth/send-whatsapp-otp', { phone, email, purpose, portalRole });
+  },
+
+  verifyRegisterOTP: async (phone, otp, role = 'citizen') => {
+    return await apiClient.post('/auth/verify-register-otp', { phone, otp, role });
+  },
+
+  registerWithVerifiedPhone: async (payload) => {
+    const data = await apiClient.post('/auth/register-with-otp', payload);
+    if (data && data.token && data.user) {
+      localStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      return data.user;
+    }
+    return data;
+  },
+
+  loginWithWhatsAppOTP: async (phone, otp, portalRole = 'citizen') => {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+
+    const data = await apiClient.post('/auth/login-with-otp', { phone, otp, portalRole });
+    if (data && data.token && data.user) {
+      localStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+      return data.user;
+    }
+    throw new Error('Invalid authentication response from server');
   }
 };
 

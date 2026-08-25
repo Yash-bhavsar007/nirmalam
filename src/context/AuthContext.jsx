@@ -59,10 +59,32 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  const loginWithOtp = async (phone, otp, portalRole = 'citizen') => {
+    try {
+      const loggedUser = await authService.loginWithWhatsAppOTP(phone, otp, portalRole);
+      setUser(loggedUser);
+      return { success: true, user: loggedUser };
+    } catch (err) {
+      await authService.logout();
+      setUser(null);
+      return { success: false, error: err.message || 'OTP verification failed' };
+    }
+  };
+
   const register = async (userData) => {
     try {
       const res = await authService.register(userData);
       return { success: true, data: res };
+    } catch (err) {
+      return { success: false, error: err.message || 'Registration failed' };
+    }
+  };
+
+  const registerWithOtp = async (payload) => {
+    try {
+      const newUser = await authService.registerWithVerifiedPhone(payload);
+      setUser(newUser);
+      return { success: true, user: newUser };
     } catch (err) {
       return { success: false, error: err.message || 'Registration failed' };
     }
@@ -85,7 +107,19 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, updateUser, loading, isAuthenticated: !!user }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        login,
+        loginWithOtp,
+        register,
+        registerWithOtp,
+        logout,
+        updateUser,
+        loading,
+        isAuthenticated: !!user
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

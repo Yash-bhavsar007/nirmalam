@@ -12,17 +12,15 @@ import {
   KeyRound,
   LogOut,
   Users,
-  Truck,
   ShieldCheck,
-  BarChart3,
   MapPin,
   CheckSquare,
-  CheckCircle2,
   FileText,
   Bell,
   X,
   Settings,
-  Flame
+  Flame,
+  Award
 } from 'lucide-react';
 
 const Sidebar = ({ isOpen, onClose }) => {
@@ -47,6 +45,7 @@ const Sidebar = ({ isOpen, onClose }) => {
     { name: t('nav.dashboard', 'Dashboard'), path: '/citizen/dashboard', icon: LayoutDashboard },
     { name: t('nav.myComplaints', 'My Complaints'), path: '/citizen/my-complaints', icon: ListOrdered },
     { name: t('nav.trackComplaint', 'Track Complaint'), path: '/citizen/track-complaint', icon: Search },
+    { name: t('nav.greenBadges', 'Nirmalam Green Badges'), path: '/citizen/green-badges', icon: Award },
     { name: t('nav.profile', 'Profile'), path: '/citizen/profile', icon: User },
     { name: t('nav.changePassword', 'Change Password'), path: '/citizen/change-password', icon: KeyRound }
   ];
@@ -82,55 +81,56 @@ const Sidebar = ({ isOpen, onClose }) => {
       {/* Mobile Backdrop Overlay */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 lg:hidden"
+          className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs z-40 lg:hidden transition-opacity"
           onClick={onClose}
         />
       )}
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-50 w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 left-0 bottom-0 z-50 w-64 bg-white border-r border-slate-200/90 shadow-soft flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Top Bar */}
-        <div className="bg-[#09252A] text-white p-4 flex items-center justify-between shadow-sm">
+        <div className="h-20 sm:h-22 px-4 flex items-center justify-between bg-[#0B1E23] text-white border-b border-[#14333B]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center p-1 shrink-0">
-              <img src="/logo.svg" alt="Nirmalam Logo" className="w-full h-full object-contain" />
+            <div className="w-11 h-11 flex items-center justify-center shrink-0">
+              <img src="/assets/nirmalam_logo.png" alt="Smart Waste Logo" className="w-full h-full object-contain drop-shadow-sm" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-extrabold text-base leading-tight text-white">Nirmalam</h2>
-                <span className="text-[10px] text-emerald-400 font-semibold">निर्मलम</span>
+                <h2 className="font-bold text-sm leading-tight text-white font-heading">Smart Waste</h2>
+                <span className="text-[9px] text-emerald-300 font-semibold bg-emerald-950/80 px-1.5 py-0.5 rounded border border-emerald-500/30">निर्मलम</span>
               </div>
-              <p className="text-[10px] text-slate-300 font-medium">Clean City Initiative</p>
+              <p className="text-[10px] text-slate-300 font-normal">Management System</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 rounded-md text-slate-300 hover:text-white hover:bg-white/10 lg:hidden"
+            className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 lg:hidden cursor-pointer"
+            aria-label="Close sidebar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* User Mini Profile & Customization Header */}
+        {/* User Mini Profile Header */}
         <NavLink
           to={getProfilePath()}
           onClick={onClose}
-          className="p-4 border-b border-slate-100 flex items-center gap-3 bg-slate-50/70 hover:bg-emerald-50/50 transition-colors group"
+          className="p-3.5 mx-3 mt-3 rounded-xl bg-slate-50 hover:bg-emerald-50/60 border border-slate-200/70 hover:border-emerald-200 transition-all flex items-center gap-3 group"
           title="Click to customize your profile"
         >
           <UserAvatar
             user={user}
             size="md"
-            className="ring-2 ring-emerald-500/20 group-hover:ring-emerald-500 transition-all"
+            className="ring-2 ring-emerald-500/20 group-hover:ring-emerald-500 transition-all shrink-0 shadow-2xs"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between">
-              <span className="inline-block text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-[#168A45]">
-                {user?.role === 'admin' ? 'Super Admin' : (user?.role === 'sanitation_worker' || user?.role === 'driver') ? 'Sanitation Worker' : 'Citizen'}
+              <span className="inline-block text-[9px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-full bg-emerald-100/80 text-emerald-800">
+                {user?.role === 'admin' ? t('auth.adminRole', 'Super Admin') : (user?.role === 'sanitation_worker' || user?.role === 'driver') ? t('auth.workerRole', 'Sanitation Worker') : t('auth.citizenRole', 'Citizen')}
               </span>
               <Settings className="w-3 h-3 text-slate-400 group-hover:text-[#168A45] transition-colors" />
             </div>
@@ -138,13 +138,13 @@ const Sidebar = ({ isOpen, onClose }) => {
               {user?.name || 'User Profile'}
             </h3>
             <p className="text-[11px] text-slate-400 truncate">
-              {user?.email || 'Customize profile'}
+              {user?.email || t('profile.accountProfile', 'View Profile')}
             </p>
           </div>
         </NavLink>
 
         {/* Navigation Menu Links */}
-        <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        <nav className="flex-1 px-3 py-4 space-y-1.5 overflow-y-auto">
           {menuItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -153,10 +153,10 @@ const Sidebar = ({ isOpen, onClose }) => {
                 to={item.path}
                 onClick={onClose}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-all ${
+                  `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     isActive
-                      ? 'bg-[#168A45] text-white shadow-xs font-semibold'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-[#EAF7EE]/60'
+                      ? 'bg-[#168A45] text-white shadow-xs'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80'
                   }`
                 }
               >
@@ -171,10 +171,10 @@ const Sidebar = ({ isOpen, onClose }) => {
         <div className="p-3 border-t border-slate-100">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors"
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
-            <span>Logout</span>
+            <span>{t('nav.logout', 'Logout')}</span>
           </button>
         </div>
       </aside>

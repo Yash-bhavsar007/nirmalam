@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { getImageUrl } from '../utils/imageUtils';
 import { Image as ImageIcon, ZoomIn, Eye } from 'lucide-react';
 
@@ -18,6 +18,12 @@ const ImageWithFallback = ({
   const [loaded, setLoaded] = useState(false);
 
   const resolvedUrl = getImageUrl(src);
+
+  // Reset error state when src changes
+  useEffect(() => {
+    setHasError(false);
+    setLoaded(false);
+  }, [src, resolvedUrl]);
 
   if (!resolvedUrl || hasError) {
     return (

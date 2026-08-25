@@ -179,12 +179,9 @@ export const hotspotService = {
   /**
    * Get hotspots sorted by distance to worker coordinates
    */
-  getNearbyHotspots: async (workerLat, workerLng, radiusKm = 15) => {
-    const data = await hotspotService.getHotspots({
-      latitude: workerLat,
-      longitude: workerLng,
-      radiusKm
-    });
+  getNearbyHotspots: async (workerLat, workerLng, radiusKm = null) => {
+    // Fetch dynamic real-time regional hotspots
+    const data = await hotspotService.getHotspots(radiusKm ? { radiusKm } : {});
 
     const list = Array.isArray(data?.hotspots) ? data.hotspots : [];
 

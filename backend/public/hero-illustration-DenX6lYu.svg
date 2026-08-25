@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 500" fill="none">
+  <!-- Background Glow & City Backdrop -->
+  <circle cx="300" cy="270" r="210" fill="#EAF7EE" />
+  
+  <!-- City Skyline Silhouette -->
+  <path d="M140 280 H170 V210 H210 V170 H250 V280" fill="#D3EBD9" opacity="0.6" />
+  <rect x="180" y="190" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+  <rect x="195" y="190" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+  <rect x="225" y="190" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+  <rect x="225" y="210" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+
+  <path d="M350 280 H390 V180 H430 V220 H470 V280" fill="#D3EBD9" opacity="0.6" />
+  <rect x="365" y="200" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+  <rect x="405" y="200" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+  <rect x="445" y="240" width="8" height="12" rx="1" fill="#FFFFFF" opacity="0.8" />
+
+  <!-- Ground Plane -->
+  <ellipse cx="300" cy="410" rx="240" ry="30" fill="#D6EFE0" />
+
+  <!-- Foliage / Plants Left -->
+  <path d="M110 390 C90 350 110 310 130 280 C140 320 140 360 130 390 Z" fill="#2E9E5B" />
+  <path d="M80 395 C65 370 75 330 95 315 C100 345 100 375 90 395 Z" fill="#48B874" />
+  <path d="M130 400 C135 365 160 340 175 330 C170 360 160 385 145 400 Z" fill="#1B773E" />
+
+  <!-- Foliage / Plants Right -->
+  <path d="M470 390 C490 350 470 310 450 280 C440 320 440 360 450 390 Z" fill="#2E9E5B" />
+  <path d="M500 395 C515 370 505 330 485 315 C480 345 480 375 490 395 Z" fill="#48B874" />
+  <path d="M450 400 C445 365 420 340 405 330 C410 360 420 385 435 400 Z" fill="#1B773E" />
+
+  <!-- Garbage Bag Left -->
+  <g id="garbage-bag-left">
+    <path d="M190 320 C180 310 160 310 155 325 C140 355 130 400 165 418 C195 430 235 415 240 385 C245 350 220 325 190 320 Z" fill="#1E293B" />
+    <!-- Tie top -->
+    <path d="M185 315 C185 305 195 300 190 295 C185 300 180 305 185 315 Z" fill="#0F172A" />
+    <path d="M180 305 L175 295 M190 305 L200 296" stroke="#0F172A" stroke-width="3" stroke-linecap="round" />
+    <!-- Highlights & Folds -->
+    <path d="M165 345 C155 375 160 395 175 410" stroke="#334155" stroke-width="4" stroke-linecap="round" fill="none" />
+    <path d="M210 340 C220 365 215 390 205 405" stroke="#334155" stroke-width="3" stroke-linecap="round" fill="none" />
+  </g>
+
+  <!-- Garbage Bag Right -->
+  <g id="garbage-bag-right">
+    <path d="M410 320 C420 310 440 310 445 325 C460 355 470 400 435 418 C405 430 365 415 360 385 C355 350 380 325 410 320 Z" fill="#1E293B" />
+    <!-- Tie top -->
+    <path d="M415 315 C415 305 405 300 410 295 C415 300 420 305 415 315 Z" fill="#0F172A" />
+    <path d="M420 305 L425 295 M410 305 L400 296" stroke="#0F172A" stroke-width="3" stroke-linecap="round" />
+    <!-- Highlights & Folds -->
+    <path d="M435 345 C445 375 440 395 425 410" stroke="#334155" stroke-width="4" stroke-linecap="round" fill="none" />
+    <path d="M390 340 C380 365 385 390 395 405" stroke="#334155" stroke-width="3" stroke-linecap="round" fill="none" />
+  </g>
+
+  <!-- Center Smart Dustbin -->
+  <g id="main-dustbin">
+    <!-- Bin Wheels -->
+    <circle cx="240" cy="425" r="14" fill="#0F172A" />
+    <circle cx="240" cy="425" r="6" fill="#94A3B8" />
+    <circle cx="360" cy="425" r="14" fill="#0F172A" />
+    <circle cx="360" cy="425" r="6" fill="#94A3B8" />
+
+    <!-- Bin Body -->
+    <path d="M225 235 L245 420 H355 L375 235 Z" fill="#2E9E5B" />
+    <!-- Bin Inner Shadow / 3D Gradient simulation -->
+    <path d="M340 235 L330 420 H355 L375 235 Z" fill="#1B773E" />
+    <path d="M225 235 L245 420 H255 L240 235 Z" fill="#44B370" />
+
+    <!-- Bin Lid -->
+    <path d="M210 215 C210 210 215 205 220 205 H380 C385 205 390 210 390 215 V235 H210 V215 Z" fill="#1B773E" />
+    <rect x="265" y="195" width="70" height="12" rx="6" fill="#135E30" />
+
+    <!-- Recycling Symbol on Dustbin -->
+    <g transform="translate(300, 325) scale(0.95)">
+      <circle cx="0" cy="0" r="42" fill="#FFFFFF" opacity="0.95" />
+      <g fill="#168A45" transform="scale(0.85) translate(-25, -25)">
+        <path d="M25 5 L31 15 H19 Z" />
+        <path d="M25 10 C34 10 41 17 41 26 C41 30 39 34 36 37 L31 32 C33 30 34 28 34 26 C34 21 30 17 25 17 Z" />
+        <path d="M43 38 L34 43 V33 Z" />
+        <path d="M38 39 C32 45 23 45 17 40 L21 34 C24 37 28 37 32 35 Z" />
+        <path d="M8 27 L8 38 L17 33 Z" />
+        <path d="M10 24 C10 18 15 12 21 10 L23 17 C19 19 17 22 17 25 Z" />
+      </g>
+    </g>
+  </g>
+</svg>

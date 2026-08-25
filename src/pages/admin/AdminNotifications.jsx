@@ -17,7 +17,6 @@ import {
   Search,
   CheckCircle2,
   AlertTriangle,
-  Info,
   Clock,
   Check,
   RefreshCw,
@@ -79,18 +78,6 @@ const AdminNotifications = () => {
     setRefreshing(true);
     fetchData();
   };
-
-  // Filtered workers list for single worker picker
-  const filteredWorkers = useMemo(() => {
-    if (!workerSearchQuery.trim()) return workers;
-    const q = workerSearchQuery.toLowerCase();
-    return workers.filter(w =>
-      (w.name || '').toLowerCase().includes(q) ||
-      (w.id || '').toLowerCase().includes(q) ||
-      (w.zone || '').toLowerCase().includes(q) ||
-      (w.phone || '').toLowerCase().includes(q)
-    );
-  }, [workers, workerSearchQuery]);
 
   const currentSelectedWorker = useMemo(() => {
     return workers.find(w => w.id === selectedWorkerId || w.userId === selectedWorkerId || String(w.dbId) === selectedWorkerId);
@@ -183,17 +170,17 @@ const AdminNotifications = () => {
   const totalDirectCount = history.filter(h => h.targetType === 'individual' || (!h.broadcastId && h.totalRecipients === 1)).length;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6 pb-12">
+    <div className="max-w-5xl mx-auto space-y-6 pb-12 overflow-x-hidden">
       
       {/* 1. TOP HEADER */}
-      <div className="bg-white rounded-[12px] p-6 border border-slate-100 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="text-xl font-bold text-slate-800 tracking-tight flex items-center gap-2">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight font-heading flex items-center gap-2">
             <Bell className="w-5 h-5 text-[#168A45]" />
-            Sanitation Worker Notifications
+            <span>{t('nav.notifications', 'Sanitation Worker Communications')}</span>
           </h2>
-          <p className="text-xs text-slate-500">
-            Easily send announcements to all sanitation workers or message an individual worker directly.
+          <p className="text-xs text-slate-500 font-medium">
+            Broadcast emergency alerts, zone updates, or direct instructions to municipal sanitation field workers.
           </p>
         </div>
 
@@ -201,87 +188,85 @@ const AdminNotifications = () => {
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="px-3 py-2 text-xs font-semibold rounded-[8px] border border-slate-200 text-slate-600 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-2 text-xs font-bold rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-emerald-600' : ''}`} />
-            Refresh
+            <span>{t('common.refresh', 'Refresh')}</span>
           </button>
 
-          <div className="text-xs bg-[#EAF7EE] text-[#168A45] font-bold px-3 py-2 rounded-[8px] border border-emerald-200 flex items-center gap-1.5">
-            <Users className="w-4 h-4" />
-            <span>{workers.length} Workers Available</span>
+          <div className="text-xs bg-emerald-50 text-emerald-800 font-bold px-3.5 py-2 rounded-xl border border-emerald-200 flex items-center gap-1.5 shadow-2xs">
+            <Users className="w-4 h-4 text-emerald-600" />
+            <span>{workers.length} {t('common.all', 'Workers Available')}</span>
           </div>
         </div>
       </div>
 
-      {/* 2. SIMPLE 2-TAB SWITCHER */}
-      <div className="flex bg-slate-100 p-1 rounded-[10px] max-w-md">
+      {/* 2. TAB SWITCHER */}
+      <div className="flex bg-slate-100/80 p-1.5 rounded-2xl max-w-md border border-slate-200/60 shadow-2xs">
         <button
           onClick={() => setActiveTab('compose')}
-          className={`flex-1 py-2.5 px-4 rounded-[8px] text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'compose'
               ? 'bg-white text-[#168A45] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Send className="w-3.5 h-3.5" />
-          Send a Notification
+          <span>Send Notification</span>
         </button>
 
         <button
           onClick={() => setActiveTab('history')}
-          className={`flex-1 py-2.5 px-4 rounded-[8px] text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+          className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'history'
               ? 'bg-white text-[#168A45] shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <History className="w-3.5 h-3.5" />
-          Sent History ({history.length})
+          <span>Sent History ({history.length})</span>
         </button>
       </div>
 
       {loading ? (
-        <Loading text="Loading notification center..." />
+        <Loading text={t('common.loading', 'Loading notification center...')} />
       ) : (
         <>
-          {/* ========================================================================= */}
-          {/* TAB 1: COMPOSE & SEND NOTIFICATION (SIMPLE & INTUITIVE)                  */}
-          {/* ========================================================================= */}
+          {/* TAB 1: COMPOSE & SEND NOTIFICATION */}
           {activeTab === 'compose' && (
-            <div className="bg-white rounded-[12px] p-6 sm:p-8 border border-slate-100 shadow-soft space-y-7">
+            <div className="bg-white rounded-3xl p-5 sm:p-8 border border-slate-200/80 shadow-[0_2px_15px_rgba(0,0,0,0.03)] space-y-7">
               
               <form onSubmit={handleSendClick} className="space-y-6">
                 
-                {/* STEP 1: CHOOSE WHO RECEIVES THIS */}
+                {/* STEP 1: CHOOSE RECIPIENT */}
                 <div className="space-y-3">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                     Step 1: Who should receive this notification?
                   </label>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     
                     {/* Option A: All Workers */}
                     <div
                       onClick={() => setRecipientMode('all')}
-                      className={`p-4 rounded-[10px] border-2 cursor-pointer transition-all flex items-center gap-3.5 ${
+                      className={`p-5 rounded-2xl border-2 cursor-pointer transition-all flex items-center gap-4 ${
                         recipientMode === 'all'
-                          ? 'border-[#168A45] bg-[#EAF7EE]/60 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#168A45] bg-emerald-50/50 shadow-2xs'
+                          : 'border-slate-200 bg-white hover:bg-slate-50/80'
                       }`}
                     >
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                      <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${
                         recipientMode === 'all' ? 'bg-[#168A45] text-white' : 'bg-slate-100 text-slate-500'
                       }`}>
                         <Megaphone className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-bold text-slate-900">All Sanitation Workers</h4>
+                          <h4 className="text-sm font-bold text-slate-900 font-heading">All Sanitation Workers</h4>
                           {recipientMode === 'all' && <CheckCircle2 className="w-4 h-4 text-[#168A45]" />}
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Broadcast to all <strong>{workers.length} workers</strong> simultaneously
+                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                          Broadcast to all <strong>{workers.length} field workers</strong> simultaneously
                         </p>
                       </div>
                     </div>
@@ -289,24 +274,24 @@ const AdminNotifications = () => {
                     {/* Option B: Specific Worker */}
                     <div
                       onClick={() => setRecipientMode('single')}
-                      className={`p-4 rounded-[10px] border-2 cursor-pointer transition-all flex items-center gap-3.5 ${
+                      className={`p-5 rounded-2xl border-2 cursor-pointer transition-all flex items-center gap-4 ${
                         recipientMode === 'single'
-                          ? 'border-[#168A45] bg-[#EAF7EE]/60 shadow-xs'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
+                          ? 'border-[#168A45] bg-emerald-50/50 shadow-2xs'
+                          : 'border-slate-200 bg-white hover:bg-slate-50/80'
                       }`}
                     >
-                      <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                      <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${
                         recipientMode === 'single' ? 'bg-[#168A45] text-white' : 'bg-slate-100 text-slate-500'
                       }`}>
                         <User className="w-5 h-5" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-bold text-slate-900">A Specific Worker</h4>
+                          <h4 className="text-sm font-bold text-slate-900 font-heading">A Specific Worker</h4>
                           {recipientMode === 'single' && <CheckCircle2 className="w-4 h-4 text-[#168A45]" />}
                         </div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Send a private message to one selected worker
+                        <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                          Send a private direct instruction to one selected worker
                         </p>
                       </div>
                     </div>
@@ -315,11 +300,11 @@ const AdminNotifications = () => {
 
                   {/* Worker Dropdown Picker if Specific Worker is chosen */}
                   {recipientMode === 'single' && (
-                    <div className="mt-3 p-4 bg-slate-50 rounded-[10px] border border-slate-200 space-y-3 animate-in fade-in">
+                    <div className="mt-3 p-4 bg-slate-50/80 rounded-2xl border border-slate-200/80 space-y-3 animate-in fade-in">
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-bold text-slate-700">Select Recipient Worker *</label>
+                        <label className="text-xs font-bold text-slate-800">Select Recipient Worker *</label>
                         {currentSelectedWorker && (
-                          <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                          <span className="text-xs font-bold text-emerald-800 bg-emerald-100/70 px-2.5 py-0.5 rounded-full border border-emerald-200">
                             Selected: {currentSelectedWorker.name} ({currentSelectedWorker.id})
                           </span>
                         )}
@@ -332,16 +317,16 @@ const AdminNotifications = () => {
                             <div
                               key={w.id}
                               onClick={() => setSelectedWorkerId(w.id)}
-                              className={`p-2.5 rounded-[8px] border cursor-pointer transition-all flex items-center justify-between text-xs ${
+                              className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between text-xs ${
                                 isSelected
-                                  ? 'bg-[#EAF7EE] border-[#168A45] font-bold text-slate-900'
+                                  ? 'bg-emerald-50 border-emerald-500 font-bold text-slate-900 shadow-2xs'
                                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100'
                               }`}
                             >
-                              <div className="flex items-center gap-2 min-w-0">
-                                <UserAvatar user={w} size="sm" className="w-7 h-7 text-[10px]" />
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <UserAvatar user={w} size="sm" className="w-7 h-7 text-[10px] shadow-2xs" />
                                 <div className="min-w-0 truncate">
-                                  <p className="truncate font-semibold">{w.name}</p>
+                                  <p className="truncate font-bold text-slate-900">{w.name}</p>
                                   <p className="text-[10px] text-slate-400 font-mono">{w.id} • {w.zone || 'Central'}</p>
                                 </div>
                               </div>
@@ -355,13 +340,13 @@ const AdminNotifications = () => {
                 </div>
 
                 {/* STEP 2: TITLE & MESSAGE */}
-                <div className="space-y-4 pt-1 border-t border-slate-100">
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                <div className="space-y-4 pt-4 border-t border-slate-100">
+                  <label className="block text-xs font-bold text-slate-800 uppercase tracking-wider">
                     Step 2: Message Content
                   </label>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Notification Title *
                     </label>
                     <input
@@ -370,12 +355,12 @@ const AdminNotifications = () => {
                       onChange={(e) => setTitle(e.target.value)}
                       placeholder="e.g. Monsoon Drain Clearance Notice"
                       required
-                      className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#168A45]"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Message Body *
                     </label>
                     <textarea
@@ -384,17 +369,17 @@ const AdminNotifications = () => {
                       rows={4}
                       placeholder="Write your announcement or instructions clearly here..."
                       required
-                      className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#168A45]"
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                     />
                   </div>
                 </div>
 
                 {/* STEP 3: URGENCY LEVEL */}
-                <div className="pt-1 border-t border-slate-100">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <div className="pt-4 border-t border-slate-100">
+                  <label className="block text-xs font-bold text-slate-700 mb-2">
                     Urgency Level
                   </label>
-                  <div className="grid grid-cols-3 gap-2 text-xs max-w-md">
+                  <div className="grid grid-cols-3 gap-2.5 text-xs max-w-md">
                     {[
                       { key: 'Normal', label: '🟢 Normal' },
                       { key: 'High', label: '🟡 Important' },
@@ -404,9 +389,9 @@ const AdminNotifications = () => {
                         key={p.key}
                         type="button"
                         onClick={() => setPriority(p.key)}
-                        className={`py-2 px-2 rounded-[8px] border font-semibold text-center transition-all ${
+                        className={`py-2.5 px-3 rounded-xl border font-bold text-center transition-all cursor-pointer ${
                           priority === p.key
-                            ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                            ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                         }`}
                       >
@@ -417,10 +402,10 @@ const AdminNotifications = () => {
                 </div>
 
                 {/* SUBMIT BUTTON */}
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                  <div className="text-xs text-slate-500">
+                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div className="text-xs text-slate-500 font-medium">
                     {recipientMode === 'all' ? (
-                      <span>Sending to <strong>all {workers.length} workers</strong></span>
+                      <span>Sending to <strong>all {workers.length} registered workers</strong></span>
                     ) : (
                       <span>Sending to <strong>{currentSelectedWorker?.name || '1 worker'}</strong></span>
                     )}
@@ -429,10 +414,10 @@ const AdminNotifications = () => {
                   <button
                     type="submit"
                     disabled={sending || (recipientMode === 'single' && !selectedWorkerId)}
-                    className="bg-[#168A45] hover:bg-[#127339] text-white px-7 py-2.5 rounded-[8px] text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
+                    className="bg-[#168A45] hover:bg-[#127339] text-white px-7 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-xs hover:shadow-glow-primary active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
-                    {sending ? 'Sending Notification...' : recipientMode === 'all' ? `Broadcast to All Workers` : `Send Message`}
+                    <span>{sending ? t('common.loading', 'Sending Notification...') : recipientMode === 'all' ? `Broadcast to All Workers` : `Send Message`}</span>
                   </button>
                 </div>
 
@@ -441,38 +426,36 @@ const AdminNotifications = () => {
             </div>
           )}
 
-          {/* ========================================================================= */}
-          {/* TAB 2: SENT NOTIFICATIONS & READ RECEIPTS HISTORY                        */}
-          {/* ========================================================================= */}
+          {/* TAB 2: SENT NOTIFICATIONS & READ RECEIPTS HISTORY */}
           {activeTab === 'history' && (
             <div className="space-y-4">
               
               {/* Search & Filter Bar */}
-              <div className="bg-white rounded-[10px] p-4 border border-slate-100 shadow-soft flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row items-center justify-between gap-3">
                 
                 {/* Search */}
                 <div className="relative w-full sm:w-72">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={historySearch}
                     onChange={(e) => setHistorySearch(e.target.value)}
-                    placeholder="Search sent messages..."
-                    className="w-full pl-9 pr-3.5 py-2 rounded-[8px] border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#168A45]"
+                    placeholder={t('common.search', 'Search sent messages...')}
+                    className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
                   />
                 </div>
 
                 {/* Filter Pills */}
-                <div className="flex items-center gap-1.5 w-full sm:w-auto text-xs font-semibold">
+                <div className="flex items-center gap-1.5 w-full sm:w-auto text-xs font-bold overflow-x-auto pb-1">
                   {[
-                    { key: 'all', label: `All (${history.length})` },
+                    { key: 'all', label: `${t('common.all', 'All')} (${history.length})` },
                     { key: 'broadcast', label: `📣 Broadcasts (${totalBroadcastsCount})` },
                     { key: 'direct', label: `👤 Direct (${totalDirectCount})` }
                   ].map(f => (
                     <button
                       key={f.key}
                       onClick={() => setHistoryFilter(f.key)}
-                      className={`px-3 py-1.5 rounded-full transition-all ${
+                      className={`px-3.5 py-1.5 rounded-xl transition-all cursor-pointer shrink-0 ${
                         historyFilter === f.key
                           ? 'bg-[#168A45] text-white shadow-2xs font-bold'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -488,7 +471,7 @@ const AdminNotifications = () => {
               {/* Sent Messages List */}
               {filteredHistory.length === 0 ? (
                 <EmptyState
-                  title="No Sent Messages Found"
+                  title={t('notifications.noNotifications', 'No Sent Messages Found')}
                   description={
                     historySearch || historyFilter !== 'all'
                       ? 'No messages match your search criteria.'
@@ -505,35 +488,35 @@ const AdminNotifications = () => {
                     return (
                       <div
                         key={item.id}
-                        className="bg-white rounded-[12px] p-5 border border-slate-100 shadow-soft hover:border-slate-200 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                        className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:border-slate-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                       >
                         {/* Left Info */}
                         <div className="space-y-1.5 min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             
                             {/* Type Badge */}
-                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                            <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 ${
                               isBroadcast ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'
                             }`}>
                               {isBroadcast ? <Megaphone className="w-3 h-3" /> : <User className="w-3 h-3" />}
-                              {isBroadcast ? `Broadcast to ${item.totalRecipients} Workers` : `Direct to ${item.recipient?.name || 'Worker'}`}
+                              <span>{isBroadcast ? `Broadcast to ${item.totalRecipients} Workers` : `Direct to ${item.recipient?.name || 'Worker'}`}</span>
                             </span>
 
                             {/* Priority Badge */}
                             {isUrgent && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 inline-flex items-center gap-1">
+                              <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 inline-flex items-center gap-1">
                                 <AlertTriangle className="w-3 h-3" />
                                 Urgent
                               </span>
                             )}
 
-                            <span className="text-[11px] text-slate-400">
+                            <span className="text-[11px] text-slate-400 font-mono">
                               Sent on {item.date} at {item.time}
                             </span>
                           </div>
 
-                          <h3 className="text-sm font-bold text-slate-900">{item.title}</h3>
-                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{item.message}</p>
+                          <h3 className="text-sm font-bold text-slate-900 font-heading">{item.title}</h3>
+                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed font-medium">{item.message}</p>
                         </div>
 
                         {/* Right: Read Status & View Details Button */}
@@ -555,12 +538,12 @@ const AdminNotifications = () => {
                           ) : (
                             <div>
                               {item.readCount > 0 ? (
-                                <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                                <span className="inline-flex items-center gap-1 text-xs text-emerald-800 font-bold bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200 shadow-2xs">
                                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                                   Confirmed Read
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
+                                <span className="inline-flex items-center gap-1 text-xs text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full font-medium">
                                   <Clock className="w-3.5 h-3.5" />
                                   Unread
                                 </span>
@@ -570,9 +553,9 @@ const AdminNotifications = () => {
 
                           <button
                             onClick={() => setSelectedHistoryDetail(item)}
-                            className="text-xs font-bold text-[#168A45] hover:text-[#127339] hover:underline inline-flex items-center gap-1"
+                            className="text-xs font-bold text-[#168A45] hover:text-[#127339] hover:underline inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <span>View Details</span>
+                            <span>{t('common.view', 'View Details')}</span>
                             <ChevronRight className="w-3.5 h-3.5" />
                           </button>
                         </div>
@@ -588,38 +571,36 @@ const AdminNotifications = () => {
         </>
       )}
 
-      {/* ========================================================================= */}
-      {/* SIMPLE DETAILS MODAL                                                      */}
-      {/* ========================================================================= */}
+      {/* SIMPLE DETAILS MODAL */}
       {selectedHistoryDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-[14px] max-w-xl w-full border border-slate-100 shadow-2xl overflow-hidden animate-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-[calc(100vw-1.5rem)] sm:max-w-xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in zoom-in-95">
             
-            <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shadow-2xs shrink-0">
                   <Bell className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-sm text-slate-900">Message Details</h3>
-                  <p className="text-[11px] text-slate-500">Sent on {selectedHistoryDetail.date} at {selectedHistoryDetail.time}</p>
+                  <h3 className="font-bold text-xs sm:text-sm text-slate-900 font-heading">Message Details</h3>
+                  <p className="text-[10px] sm:text-[11px] text-slate-500 font-mono">Sent on {selectedHistoryDetail.date} at {selectedHistoryDetail.time}</p>
                 </div>
               </div>
 
               <button
                 onClick={() => setSelectedHistoryDetail(null)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 space-y-4 text-xs max-h-[65vh] overflow-y-auto">
+            <div className="p-4 sm:p-6 space-y-4 text-xs max-h-[65vh] overflow-y-auto">
               {/* Message Content */}
-              <div className="p-4 bg-slate-50 rounded-[10px] border border-slate-200 space-y-1.5">
+              <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-1.5">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Title & Message</span>
-                <h4 className="text-sm font-bold text-slate-900">{selectedHistoryDetail.title}</h4>
-                <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">{selectedHistoryDetail.message}</p>
+                <h4 className="text-sm font-bold text-slate-900 font-heading">{selectedHistoryDetail.title}</h4>
+                <p className="text-slate-700 leading-relaxed whitespace-pre-wrap font-medium">{selectedHistoryDetail.message}</p>
               </div>
 
               {/* Per-Worker Read Status */}
@@ -628,9 +609,9 @@ const AdminNotifications = () => {
                   Recipient Status ({selectedHistoryDetail.readCount} of {selectedHistoryDetail.totalRecipients} Read)
                 </h4>
 
-                <div className="border border-slate-200 rounded-[8px] divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-48 overflow-y-auto">
                   {(selectedHistoryDetail.recipients || []).map((r, i) => (
-                    <div key={i} className="p-2.5 flex items-center justify-between hover:bg-slate-50">
+                    <div key={i} className="p-3 flex items-center justify-between hover:bg-slate-50">
                       <div>
                         <p className="font-bold text-slate-900">{r.name}</p>
                         <p className="text-[10px] text-slate-400 font-mono">{r.userCode} • {r.zone || 'Central Zone'}</p>
@@ -638,12 +619,12 @@ const AdminNotifications = () => {
 
                       <div>
                         {r.isRead ? (
-                          <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full inline-flex items-center gap-1 border border-emerald-200">
+                          <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 border border-emerald-200 shadow-2xs">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                             Read {r.readAt ? new Date(r.readAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''}
                           </span>
                         ) : (
-                          <span className="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full inline-flex items-center gap-1">
+                          <span className="text-[10px] text-slate-400 bg-slate-100 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 font-medium">
                             <Clock className="w-3 h-3" />
                             Unread
                           </span>
@@ -658,9 +639,9 @@ const AdminNotifications = () => {
             <div className="p-4 border-t border-slate-100 flex justify-end bg-slate-50/60">
               <button
                 onClick={() => setSelectedHistoryDetail(null)}
-                className="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-[8px] text-xs font-semibold"
+                className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2 rounded-xl text-xs font-bold cursor-pointer"
               >
-                Close
+                {t('common.close', 'Close')}
               </button>
             </div>
 
@@ -668,9 +649,7 @@ const AdminNotifications = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* CONFIRMATION POPUP                                                        */}
-      {/* ========================================================================= */}
+      {/* CONFIRMATION POPUP */}
       <ConfirmDialog
         isOpen={showConfirm}
         onClose={() => setShowConfirm(false)}

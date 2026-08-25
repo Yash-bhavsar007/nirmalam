@@ -1,16 +1,85 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800;900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --primary: #168A45;
+    --primary-dark: #127339;
+    --primary-light: #EAF7EE;
+  }
+
+  html,
+  body,
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: 'Poppins', 'Nirmala UI', 'Noto Sans Gujarati', 'Noto Sans Devanagari', Arial, sans-serif;
+  }
+
   body {
-    background-color: #F7F9F8;
-    color: #1e293b;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 0;
+    background-color: #F8FAFC;
+    background-image: 
+      radial-gradient(at 15% 10%, rgba(22, 138, 69, 0.06) 0px, transparent 45%),
+      radial-gradient(at 85% 15%, rgba(20, 184, 166, 0.05) 0px, transparent 40%),
+      radial-gradient(at 50% 90%, rgba(22, 138, 69, 0.04) 0px, transparent 50%);
+    background-attachment: fixed;
+    color: #0F172A;
+    font-family: 'Poppins', 'Nirmala UI', 'Noto Sans Gujarati', 'Noto Sans Devanagari', Arial, sans-serif;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-overflow-scrolling: touch;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    font-family: 'Poppins', 'Nirmala UI', 'Noto Sans Gujarati', 'Noto Sans Devanagari', Arial, sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+  }
+
+  label {
+    font-weight: 500;
+  }
+
+  button {
+    font-weight: 600;
+  }
+
+  input, select, textarea, button {
+    font-family: 'Poppins', 'Nirmala UI', 'Noto Sans Gujarati', 'Noto Sans Devanagari', Arial, sans-serif;
+  }
+}
+
+@layer utilities {
+  .glass-card {
+    @apply bg-white/90 backdrop-blur-md border border-slate-200/80 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)];
+  }
+  .glass-nav {
+    @apply bg-white/90 backdrop-blur-md border-b border-slate-200/70 shadow-[0_1px_3px_0_rgba(0,0,0,0.04)];
+  }
+  .glass-button {
+    @apply bg-white/90 backdrop-blur-sm border border-slate-200/80 hover:bg-white text-slate-700 shadow-xs transition-all duration-200;
+  }
+  .surface-card {
+    @apply bg-white rounded-3xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)];
+  }
+  .surface-elevated {
+    @apply bg-white rounded-3xl border border-slate-200/80 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.06)];
   }
 }
 
@@ -35,7 +104,8 @@
 
 /* Leaflet Container & Tile Adjustments */
 .leaflet-container {
-  width: 100%;
+  width: 100% !important;
+  max-width: 100% !important;
   height: 100%;
   border-radius: inherit;
   z-index: 10;
@@ -44,21 +114,23 @@
 
 /* Leaflet Popup Fixes */
 .leaflet-popup-content-wrapper {
-  border-radius: 10px !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.08) !important;
   padding: 4px !important;
+  border: 1px solid rgba(226, 232, 240, 0.9);
 }
 
 .leaflet-popup-content {
-  margin: 8px 12px !important;
-  line-height: 1.4 !important;
+  margin: 10px 14px !important;
+  line-height: 1.45 !important;
+  font-family: 'Poppins', 'Nirmala UI', 'Noto Sans Gujarati', 'Noto Sans Devanagari', Arial, sans-serif !important;
 }
 
 /* Marker pulse animations */
 @keyframes marker-pulse {
   0% {
     transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(22, 138, 69, 0.7);
+    box-shadow: 0 0 0 0 rgba(22, 138, 69, 0.6);
   }
   70% {
     transform: scale(1);
@@ -72,4 +144,21 @@
 
 .marker-pulse {
   animation: marker-pulse 2s infinite;
+}
+
+/* Floating animation for illustrations */
+@keyframes float {
+  0% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+  100% {
+    transform: translateY(0px);
+  }
+}
+
+.animate-float {
+  animation: float 5s ease-in-out infinite;
 }

@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS users (
     city VARCHAR(100) DEFAULT 'Ahmedabad',
     department VARCHAR(255),
     profile_image TEXT,
+    green_credits INT DEFAULT 0 NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -103,12 +104,33 @@ CREATE TABLE IF NOT EXISTS complaints (
     ai_risk_level VARCHAR(50) DEFAULT 'low',
     ai_is_duplicate BOOLEAN DEFAULT FALSE,
     ai_is_spoof BOOLEAN DEFAULT FALSE,
+    credit_decision VARCHAR(50) DEFAULT NULL CHECK (credit_decision IN ('APPROVED', 'REJECTED', 'FRAUD', 'REVERSED')),
+    credit_decision_reason TEXT DEFAULT NULL,
+    credit_decision_by INT REFERENCES users(id) ON DELETE SET NULL,
+    credit_decision_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    credit_transaction_id INT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     resolved_at TIMESTAMP WITH TIME ZONE
 );
 
--- 5. COMPLAINT STATUS HISTORY
+-- 5. GREEN CREDIT TRANSACTIONS LEDGER (Immutable Ledger)
+CREATE TABLE IF NOT EXISTS green_credit_transactions (
+    id SERIAL PRIMARY KEY,
+    transaction_code VARCHAR(50) UNIQUE NOT NULL,
+    citizen_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    complaint_id INT REFERENCES complaints(id) ON DELETE SET NULL,
+    transaction_type VARCHAR(50) NOT NULL CHECK (transaction_type IN ('EARNED', 'PENALTY', 'REVERSAL')),
+    amount INT NOT NULL,
+    previous_balance INT NOT NULL,
+    new_balance INT NOT NULL,
+    reason TEXT NOT NULL,
+    admin_id INT REFERENCES users(id) ON DELETE SET NULL,
+    reference_transaction_id INT REFERENCES green_credit_transactions(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. COMPLAINT STATUS HISTORY
 CREATE TABLE IF NOT EXISTS complaint_status_history (
     id SERIAL PRIMARY KEY,
     complaint_id INT NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
@@ -118,7 +140,7 @@ CREATE TABLE IF NOT EXISTS complaint_status_history (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 6. DRIVER TASKS TABLE
+-- 7. DRIVER TASKS TABLE
 CREATE TABLE IF NOT EXISTS driver_tasks (
     id SERIAL PRIMARY KEY,
     complaint_id INT NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
@@ -130,7 +152,7 @@ CREATE TABLE IF NOT EXISTS driver_tasks (
     remarks TEXT
 );
 
--- 7. WASTE REPORTS TABLE
+-- 8. WASTE REPORTS TABLE
 CREATE TABLE IF NOT EXISTS waste_reports (
     id SERIAL PRIMARY KEY,
     complaint_id INT REFERENCES complaints(id) ON DELETE CASCADE,
@@ -140,7 +162,7 @@ CREATE TABLE IF NOT EXISTS waste_reports (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- 8. NOTIFICATIONS TABLE
+-- 9. NOTIFICATIONS TABLE
 CREATE TABLE IF NOT EXISTS notifications (
     id SERIAL PRIMARY KEY,
     user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -164,8 +186,12 @@ CREATE INDEX IF NOT EXISTS idx_complaints_complaint_number ON complaints(complai
 CREATE INDEX IF NOT EXISTS idx_complaints_citizen_id ON complaints(citizen_id);
 CREATE INDEX IF NOT EXISTS idx_complaints_assigned_driver_id ON complaints(assigned_driver_id);
 CREATE INDEX IF NOT EXISTS idx_complaints_status ON complaints(status);
+CREATE INDEX IF NOT EXISTS idx_complaints_credit_decision ON complaints(credit_decision);
 CREATE INDEX IF NOT EXISTS idx_complaints_category ON complaints(category);
 CREATE INDEX IF NOT EXISTS idx_complaints_created_at ON complaints(created_at);
+CREATE INDEX IF NOT EXISTS idx_gc_transactions_citizen_id ON green_credit_transactions(citizen_id);
+CREATE INDEX IF NOT EXISTS idx_gc_transactions_complaint_id ON green_credit_transactions(complaint_id);
+CREATE INDEX IF NOT EXISTS idx_gc_transactions_created_at ON green_credit_transactions(created_at);
 CREATE INDEX IF NOT EXISTS idx_history_complaint_id ON complaint_status_history(complaint_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_driver_id ON driver_tasks(driver_id);
 CREATE INDEX IF NOT EXISTS idx_driver_locations_driver_id ON driver_locations(driver_id);

@@ -21,9 +21,13 @@ const LanguageContext = createContext(null);
 
 export const LanguageProvider = ({ children }) => {
   const [language, setLanguageState] = useState(() => {
-    const saved = localStorage.getItem(LANGUAGE_KEY);
-    if (saved && ['en', 'gu', 'hi'].includes(saved)) {
-      return saved;
+    try {
+      const saved = localStorage.getItem(LANGUAGE_KEY);
+      if (saved && ['en', 'gu', 'hi'].includes(saved)) {
+        return saved;
+      }
+    } catch {
+      // Storage unavailable fallback
     }
     return 'en';
   });
@@ -44,14 +48,24 @@ export const LanguageProvider = ({ children }) => {
   };
 
   /**
-   * Helper function to resolve dot-notated key e.g. 'nav.home'
+   * Helper function to resolve dot-notated key e.g. 'nav.home' with optional parameter interpolation
    */
-  const t = useCallback((path, fallback = '') => {
-    if (!path) return fallback;
+  const t = useCallback((path, fallback = '', params = null) => {
+    if (!path) return typeof fallback === 'string' ? fallback : '';
+    
+    // If fallback is an object (params), shift arguments
+    let effectiveFallback = fallback;
+    let effectiveParams = params;
+    if (typeof fallback === 'object' && fallback !== null && params === null) {
+      effectiveParams = fallback;
+      effectiveFallback = '';
+    }
+
     const currentDict = translations[language] || translations.en;
     const fallbackDict = translations.en;
 
     const resolve = (dict, keyPath) => {
+      if (!dict || typeof dict !== 'object') return undefined;
       const keys = keyPath.split('.');
       let val = dict;
       for (const k of keys) {
@@ -64,13 +78,22 @@ export const LanguageProvider = ({ children }) => {
       return val;
     };
 
-    const resolved = resolve(currentDict, path);
-    if (resolved !== undefined) return resolved;
+    let result = resolve(currentDict, path);
+    if (result === undefined) {
+      result = resolve(fallbackDict, path);
+    }
+    if (result === undefined) {
+      result = effectiveFallback || path;
+    }
 
-    const fallbackResolved = resolve(fallbackDict, path);
-    if (fallbackResolved !== undefined) return fallbackResolved;
+    // Interpolate params if provided: {name} -> params.name
+    if (effectiveParams && typeof effectiveParams === 'object' && typeof result === 'string') {
+      Object.keys(effectiveParams).forEach((k) => {
+        result = result.replace(new RegExp(`\\{${k}\\}`, 'g'), effectiveParams[k]);
+      });
+    }
 
-    return fallback || path;
+    return typeof result === 'string' ? result : (effectiveFallback || path);
   }, [language]);
 
   const currentLanguageMeta = SUPPORTED_LANGUAGES.find(l => l.code === language) || SUPPORTED_LANGUAGES[0];

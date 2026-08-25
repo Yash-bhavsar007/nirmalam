@@ -96,13 +96,17 @@ export const complaintService = {
     });
   },
 
-  updateStatus: async (complaintId, newStatus, remarks = '', proof = null) => {
+  updateStatus: async (complaintId, newStatus, remarks = '', proof = null, metadata = {}) => {
     const cleanId = (complaintId || '').trim();
     if (proof instanceof File || proof instanceof Blob) {
       const formData = new FormData();
       formData.append('status', newStatus);
       formData.append('remarks', remarks || '');
       formData.append('proof', proof, proof.name || 'proof-image.jpg');
+      if (metadata.capturedAt) formData.append('capturedAt', metadata.capturedAt);
+      if (metadata.isLiveCapture) formData.append('isLiveCapture', 'true');
+      if (metadata.latitude) formData.append('latitude', String(metadata.latitude));
+      if (metadata.longitude) formData.append('longitude', String(metadata.longitude));
       return await apiClient.put(`/complaints/${encodeURIComponent(cleanId)}/status`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
@@ -111,7 +115,11 @@ export const complaintService = {
     const payload = {
       status: newStatus,
       remarks: remarks || '',
-      proofUrl: typeof proof === 'string' ? proof : undefined
+      proofUrl: typeof proof === 'string' ? proof : undefined,
+      capturedAt: metadata.capturedAt,
+      isLiveCapture: metadata.isLiveCapture,
+      latitude: metadata.latitude,
+      longitude: metadata.longitude
     };
 
     return await apiClient.put(`/complaints/${encodeURIComponent(cleanId)}/status`, payload);

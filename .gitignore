@@ -8,14 +8,12 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
+# dist
 dist-ssr
 *.local
 .env
 .env.*
 backend/.env
-backend/uploads/*
-!backend/uploads/.gitkeep
 
 # Editor directories and files
 .vscode/*

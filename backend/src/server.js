@@ -20,10 +20,10 @@ const startServer = async () => {
     // Auto initialize PostgreSQL database connection & tables
     await initializeDatabase();
 
-    app.listen(PORT, () => {
-      console.log(`[Server] Express Backend running on http://localhost:${PORT}`);
-      console.log(`[Server] Health Check available at http://localhost:${PORT}/api/health`);
-      console.log(`[Server] Static uploads served from http://localhost:${PORT}/uploads`);
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`[Server] Express Backend running on http://0.0.0.0:${PORT}`);
+      console.log(`[Server] Health Check available at http://0.0.0.0:${PORT}/api/health`);
+      console.log(`[Server] Static uploads served from http://0.0.0.0:${PORT}/uploads`);
       console.log('====================================================');
     });
   } catch (error) {

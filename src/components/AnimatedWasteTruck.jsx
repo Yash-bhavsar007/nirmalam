@@ -120,7 +120,7 @@ const AnimatedWasteTruck = () => {
         }
       `}</style>
 
-      <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-b from-[#EAF7EE] to-[#E2E8F0]/40 p-2 border border-slate-100 shadow-soft">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-b from-[#EAF7EE] to-[#E2E8F0]/40 p-2 border border-slate-200/80 shadow-xs">
         <svg
           viewBox="0 0 600 480"
           className="w-full h-auto drop-shadow-xs"
@@ -139,10 +139,10 @@ const AnimatedWasteTruck = () => {
             </linearGradient>
           </defs>
 
-          {/* Sky background glow (Exact from original design) */}
+          {/* Sky background glow */}
           <circle cx="350" cy="240" r="210" fill="#EAF7EE" />
 
-          {/* City Skyline & Trees (Exact from original design with subtle parallax) */}
+          {/* City Skyline & Trees */}
           <g opacity="0.8">
             <path d="M50 320 H100 V180 H150 V240 H190 V150 H240 V320" fill="#D3EBD9" opacity="0.6" />
             <path d="M380 320 H430 V190 H480 V230 H530 V320" fill="#D3EBD9" opacity="0.6" />
@@ -206,7 +206,7 @@ const AnimatedWasteTruck = () => {
             {/* Truck Chassis Shadow */}
             <ellipse cx="310" cy="422" rx="200" ry="10" fill="#0F172A" opacity="0.35" />
 
-            {/* Back Body (Container) - Exact Paths from truck-illustration.svg */}
+            {/* Back Body (Container) */}
             <path d="M120 200 H360 L380 230 V390 H120 V200 Z" fill="#2E9E5B" />
             <path d="M140 220 H340 V370 H140 V220 Z" fill="#25864C" />
             
@@ -232,7 +232,7 @@ const AnimatedWasteTruck = () => {
               />
             </g>
 
-            {/* Truck Cabin - Exact Paths from truck-illustration.svg */}
+            {/* Truck Cabin */}
             <path d="M380 230 H470 C485 230 495 240 498 255 L510 320 V390 H380 V230 Z" fill="#38B369" />
             
             {/* Amber Warning Beacon on Cabin Top */}

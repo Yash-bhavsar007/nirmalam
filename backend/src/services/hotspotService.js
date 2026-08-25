@@ -43,8 +43,6 @@ export const hotspotService = {
       SELECT id, complaint_number, category, priority, status, latitude, longitude, address, created_at, updated_at
       FROM complaints
       WHERE latitude IS NOT NULL AND longitude IS NOT NULL
-        AND address NOT ILIKE '%Navrangpura%'
-        AND address NOT ILIKE '%Vastrapur%'
     `;
     const params = [];
 
@@ -74,6 +72,19 @@ export const hotspotService = {
         const d = calculateDistanceKm(reqLat, reqLng, parseFloat(c.latitude), parseFloat(c.longitude));
         return d !== null && d <= radiusKm;
       });
+
+      // If no complaints within narrow radius, fallback to all live complaints across the city/region
+      if (targetComplaints.length === 0) {
+        const allRes = await query(`
+          SELECT id, complaint_number, category, priority, status, latitude, longitude, address, created_at, updated_at
+          FROM complaints
+          WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+          ORDER BY id ASC
+        `);
+        if (allRes.rows.length > 0) {
+          targetComplaints = allRes.rows;
+        }
+      }
     }
 
     const elapsedMs = parseFloat((performance.now() - startTime).toFixed(2));

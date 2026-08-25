@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, X, RefreshCw, Check, AlertCircle, MapPin } from 'lucide-react';
 import { getCurrentLocation, reverseGeocode } from '../utils/geoUtils';
+import { useLanguage } from '../context/LanguageContext';
 
 const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
+  const { t } = useLanguage();
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -98,50 +100,42 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
     const canvas = canvasRef.current || document.createElement('canvas');
     canvas.width = video.videoWidth || 1280;
     canvas.height = video.videoHeight || 720;
-
     const ctx = canvas.getContext('2d');
-    // Mirror if front camera
-    if (facingMode === 'user') {
-      ctx.translate(canvas.width, 0);
-      ctx.scale(-1, 1);
-    }
+    
+    // Draw current frame
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
+    // Convert to Data URL & Blob
     const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
     setCapturedImage(dataUrl);
-    stopCamera();
 
-    // Convert to File
     canvas.toBlob((blob) => {
       if (blob) {
-        const file = new File([blob], `waste-capture-${Date.now()}.jpg`, { type: 'image/jpeg' });
+        const file = new File([blob], `live_capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
         setCapturedFile(file);
       }
     }, 'image/jpeg', 0.9);
 
-    // Fetch precise location on capture with smart fallbacks
+    // Concurrently trigger High Accuracy GPS grab
     setCapturingLocation(true);
     try {
-      const pos = await getCurrentLocation({
-        highAccuracyTimeout: 7000,
-        standardTimeout: 10000
-      });
+      const pos = await getCurrentLocation({ highAccuracyTimeout: 8000, standardTimeout: 12000, allowIPFallback: true });
       const address = await reverseGeocode(pos.latitude, pos.longitude);
-      const locObj = {
+      setLocationData({
         latitude: pos.latitude,
         longitude: pos.longitude,
         accuracy: pos.accuracy,
-        address: address || `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}`
-      };
-      setLocationData(locObj);
-    } catch (locErr) {
-      console.warn('[CameraCapture] Location tagging skipped or unavailable:', locErr.message);
+        address: address || `${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)}`
+      });
+    } catch (geoErr) {
+      console.warn('Live capture GPS geotag error:', geoErr.message);
       setLocationData(null);
     } finally {
       setCapturingLocation(false);
     }
   };
 
+  // Retake photo
   const handleRetake = () => {
     setCapturedImage(null);
     setCapturedFile(null);
@@ -149,15 +143,58 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
     startCamera(facingMode);
   };
 
-  const handleConfirm = () => {
-    if (capturedImage && capturedFile) {
-      onCapture({
-        previewUrl: capturedImage,
-        file: capturedFile,
-        location: locationData
-      });
-      handleClose();
+  // Helper to convert base64 dataURL to Blob synchronously
+  const dataURLtoBlob = (dataurl) => {
+    try {
+      const arr = dataurl.split(',');
+      const mime = arr[0].match(/:(.*?);/)[1];
+      const bstr = atob(arr[1]);
+      let n = bstr.length;
+      const u8arr = new Uint8Array(n);
+      while (n--) {
+        u8arr[n] = bstr.charCodeAt(n);
+      }
+      return new Blob([u8arr], { type: mime });
+    } catch {
+      return null;
     }
+  };
+
+  // Confirm photo usage - GPS is strictly mandatory
+  const handleConfirm = () => {
+    if (!capturedImage) return;
+
+    if (capturingLocation) {
+      return; // Still acquiring GPS
+    }
+
+    if (!locationData || !locationData.latitude || !locationData.longitude) {
+      return; // Location is required
+    }
+
+    let fileToPass = capturedFile;
+    if (!fileToPass) {
+      const blob = dataURLtoBlob(capturedImage);
+      if (blob) {
+        fileToPass = new File([blob], `live_capture_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      }
+    }
+
+    if (onCapture) {
+      onCapture({
+        file: fileToPass,
+        previewUrl: capturedImage,
+        name: fileToPass?.name || `Live_Proof_${new Date().toISOString().substring(0, 10)}.jpg`,
+        capturedAt: new Date().toISOString(),
+        location: locationData ? locationData.address : null,
+        latitude: locationData ? locationData.latitude : null,
+        longitude: locationData ? locationData.longitude : null,
+        accuracy: locationData ? locationData.accuracy : null,
+        isLiveCapture: true
+      });
+    }
+
+    handleClose();
   };
 
   const handleClose = () => {
@@ -171,28 +208,43 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/80 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white rounded-[16px] shadow-2xl border border-slate-100 w-full max-w-lg overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-2.5 sm:p-4">
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-slate-950/80 backdrop-blur-xs transition-opacity"
+        onClick={handleClose}
+      />
+
+      {/* Modal Content */}
+      <div className="relative bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-[calc(100vw-1.5rem)] sm:max-w-xl overflow-hidden z-10 my-4 sm:my-6 animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
-        <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-slate-100 bg-slate-50/80">
           <div className="flex items-center gap-2">
-            <Camera className="w-5 h-5 text-emerald-400" />
+            <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+              <Camera className="w-4 h-4" />
+            </div>
             <div>
-              <h3 className="font-bold text-sm">Real-Time Waste Capture</h3>
-              <p className="text-[10px] text-slate-400">Live camera viewfinder with GPS auto-tagging</p>
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 font-heading truncate">
+                {t('modals.cameraTitle', 'Live Camera Capture')}
+              </h3>
+              <p className="text-[10px] text-slate-500 font-medium hidden sm:block">
+                {t('modals.cameraSubtitle', 'Point camera at waste pile with automatic GPS calibration')}
+              </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={handleClose}
-            className="p-1 rounded-full text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors cursor-pointer"
+            aria-label="Close dialog"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Viewfinder / Preview Area */}
-        <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+        {/* Viewport Frame */}
+        <div className="relative bg-slate-950 aspect-4/3 max-h-[50vh] sm:max-h-[60vh] w-full flex items-center justify-center overflow-hidden">
           {capturedImage ? (
             <img
               src={capturedImage}
@@ -211,12 +263,12 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
               
               {/* Camera Targeting Overlay */}
               <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                <div className="w-48 h-48 border-2 border-dashed border-white/60 rounded-xl flex items-center justify-center">
+                <div className="w-40 h-40 sm:w-44 sm:h-44 border-2 border-dashed border-white/60 rounded-2xl flex items-center justify-center">
                   <div className="w-4 h-4 border border-emerald-400 rounded-full animate-ping"></div>
                 </div>
-                <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur-xs text-white text-[11px] px-2.5 py-1 rounded-full flex items-center gap-1.5 font-medium">
+                <div className="absolute bottom-3 left-3 bg-black/60 backdrop-blur-xs text-white text-[10px] sm:text-[11px] px-3 py-1 rounded-full flex items-center gap-1.5 font-bold shadow-xs">
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                  LIVE CAMERA ACTIVE
+                  LIVE SENSOR
                 </div>
               </div>
             </>
@@ -225,7 +277,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
           {isStarting && !capturedImage && !cameraError && (
             <div className="absolute inset-0 bg-slate-950/90 flex flex-col items-center justify-center text-white space-y-2">
               <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-xs font-medium text-slate-300">Initializing camera sensor...</p>
+              <p className="text-xs font-medium text-slate-300">{t('common.loading', 'Initializing camera sensor...')}</p>
             </div>
           )}
 
@@ -233,14 +285,14 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
             <div className="absolute inset-0 bg-slate-950/95 p-6 flex flex-col items-center justify-center text-center text-white space-y-3">
               <AlertCircle className="w-10 h-10 text-rose-500" />
               <p className="text-xs text-rose-300 font-semibold">{cameraError}</p>
-              <p className="text-[11px] text-slate-400 max-w-xs">
-                Ensure camera permissions are enabled in your browser or try selecting a photo from files.
+              <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
+                Ensure camera permissions are enabled in your browser or select a photo from files.
               </p>
               <button
                 onClick={() => startCamera(facingMode)}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-semibold"
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
-                Retry Camera
+                {t('common.refresh', 'Retry Camera')}
               </button>
             </div>
           )}
@@ -248,14 +300,14 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
 
         {/* Captured Location Meta Pill */}
         {capturedImage && (
-          <div className="p-4 bg-emerald-50/60 border-b border-emerald-100 space-y-1 text-xs">
+          <div className="p-3.5 sm:p-4 bg-emerald-50/70 border-b border-emerald-100 space-y-1 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-bold text-emerald-900 flex items-center gap-1.5">
                 <MapPin className="w-3.5 h-3.5 text-emerald-700" />
-                Capture Location Tagged
+                {t('citizen.gpsCalibrated', 'Capture Location Tagged')}
               </span>
               {locationData && (
-                <span className="text-[10px] bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full font-semibold">
+                <span className="text-[10px] bg-emerald-200/80 text-emerald-900 px-2.5 py-0.5 rounded-full font-bold">
                   GPS ±{locationData.accuracy}m
                 </span>
               )}
@@ -264,26 +316,30 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
               <p className="text-slate-500 text-[11px] animate-pulse">Acquiring high-accuracy GPS coordinates...</p>
             ) : locationData ? (
               <div>
-                <p className="text-slate-800 font-medium">{locationData.address}</p>
-                <p className="text-slate-500 text-[10px] mt-0.5">
+                <p className="text-slate-800 font-bold text-xs">{locationData.address}</p>
+                <p className="text-slate-500 text-[10px] font-mono mt-0.5">
                   Lat: {locationData.latitude} | Lng: {locationData.longitude}
                 </p>
               </div>
             ) : (
-              <p className="text-slate-500 text-[11px]">GPS location not tagged (you can pick on map or auto-detect on form)</p>
+              <div className="p-2 bg-rose-50 border border-rose-200 rounded-xl">
+                <p className="text-rose-700 text-[11px] font-bold">
+                  ⚠️ GPS Location Required: Please allow Location/GPS access on your device and retake the photo.
+                </p>
+              </div>
             )}
           </div>
         )}
 
         {/* Action Controls */}
-        <div className="p-4 bg-white flex items-center justify-between">
+        <div className="p-3.5 sm:p-4 bg-white flex items-center justify-between">
           {!capturedImage ? (
             <>
               <button
                 type="button"
                 onClick={handleFlipCamera}
                 disabled={isStarting || !!cameraError}
-                className="p-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors"
+                className="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
                 title="Flip Camera Front/Back"
               >
                 <RefreshCw className="w-5 h-5" />
@@ -293,38 +349,49 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
                 type="button"
                 onClick={handleSnap}
                 disabled={isStarting || !!cameraError}
-                className="w-16 h-16 rounded-full bg-[#168A45] hover:bg-[#127339] text-white flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all ring-4 ring-emerald-100"
-                title="Capture Photo"
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-[#168A45] hover:bg-[#127339] text-white flex items-center justify-center shadow-lg hover:scale-105 active:scale-95 transition-all ring-4 ring-emerald-100 cursor-pointer"
+                title={t('modals.captureBtn', 'Capture Photo')}
               >
-                <Camera className="w-7 h-7" />
+                <Camera className="w-6 h-6 sm:w-7 sm:h-7" />
               </button>
 
               <button
                 type="button"
                 onClick={handleClose}
-                className="text-xs text-slate-500 hover:text-slate-800 font-semibold px-3 py-2"
+                className="text-xs text-slate-500 hover:text-slate-800 font-bold px-3 py-2 rounded-lg cursor-pointer"
               >
-                Cancel
+                {t('modals.cancelBtn', 'Cancel')}
               </button>
             </>
           ) : (
-            <div className="w-full flex items-center justify-between gap-3">
+            <div className="w-full flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={handleRetake}
-                className="px-4 py-2.5 rounded-[8px] bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Retake
+                <span>{t('modals.retakeBtn', 'Retake')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="flex-1 py-2.5 rounded-[8px] bg-[#168A45] hover:bg-[#127339] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-all"
+                disabled={capturingLocation || !locationData || !locationData.latitude}
+                className={`w-full sm:flex-1 py-2.5 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-all ${
+                  capturingLocation || !locationData || !locationData.latitude
+                    ? 'bg-slate-400 cursor-not-allowed opacity-80'
+                    : 'bg-[#168A45] hover:bg-[#127339] cursor-pointer hover:shadow-md'
+                }`}
               >
                 <Check className="w-4 h-4" />
-                Use Photo & Location
+                <span>
+                  {capturingLocation
+                    ? 'Acquiring GPS...'
+                    : !locationData || !locationData.latitude
+                    ? 'GPS Required to Proceed'
+                    : t('modals.usePhotoBtn', 'Use Photo & GPS Location')}
+                </span>
               </button>
             </div>
           )}

@@ -80,10 +80,10 @@ export const getIPLocationFallback = async (timeoutMs = 4000) => {
  */
 export const getCurrentLocation = async (options = {}) => {
   const {
-    highAccuracyTimeout = 6000,
-    standardTimeout = 8000,
-    maximumAge = 15000,
-    allowIPFallback = true
+    highAccuracyTimeout = 10000,
+    standardTimeout = 12000,
+    maximumAge = 0, // Force real-time ping, bypass cache
+    allowIPFallback = false // Purge static/predefined IP fallbacks by default
   } = options;
 
   // Step 1: Try browser geolocation if available
@@ -132,7 +132,7 @@ export const getCurrentLocation = async (options = {}) => {
               });
             },
             (err) => reject(err),
-            { enableHighAccuracy: false, timeout: standardTimeout, maximumAge: 120000 }
+            { enableHighAccuracy: false, timeout: standardTimeout, maximumAge: 0 }
           );
         });
       } catch (standardErr) {

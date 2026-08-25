@@ -27,11 +27,6 @@ const AdminDashboard = () => {
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  // Quick Assign state
-  const [selectedComplaintId, setSelectedComplaintId] = useState('');
-  const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [assigning, setAssigning] = useState(false);
-
   // View modal state
   const [viewComplaint, setViewComplaint] = useState(null);
 
@@ -80,44 +75,18 @@ const AdminDashboard = () => {
     { name: 'Other', value: otherCount, color: '#EAB308' }
   ];
 
-  const handleQuickAssign = async (e) => {
-    e.preventDefault();
-    if (!selectedComplaintId) {
-      showToast('Please select a complaint', 'error');
-      return;
-    }
-    if (!selectedDriverId) {
-      showToast('Please select a driver', 'error');
-      return;
-    }
-
-    setAssigning(true);
-    try {
-      await complaintService.assignDriver(selectedComplaintId, selectedDriverId);
-      const driver = drivers.find(d => d.id === selectedDriverId);
-      showToast(`Complaint ${selectedComplaintId} assigned to ${driver?.name || 'Driver'}`, 'success');
-      setSelectedComplaintId('');
-      setSelectedDriverId('');
-      await loadData();
-    } catch (err) {
-      showToast(err.message || 'Assignment failed', 'error');
-    } finally {
-      setAssigning(false);
-    }
-  };
-
   // Pending complaints available for assignment
   const unassignedComplaints = complaints.filter(c => !c.assignedDriverName || c.status === 'Pending');
 
   if (loading) {
-    return <Loading text="Loading dashboard..." />;
+    return <Loading text={t('common.loading', 'Loading dashboard...')} />;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-12 overflow-x-hidden">
       
-      {/* 1. TOP STATISTIC CARDS (Screenshot 5) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      {/* 1. TOP STATISTIC CARDS */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
         <StatCard
           title={t('admin.totalComplaints', 'Total Complaints')}
           value={total}
@@ -125,19 +94,19 @@ const AdminDashboard = () => {
           color="green"
         />
         <StatCard
-          title={t('admin.pendingReview', 'Pending')}
+          title={t('admin.pendingReview', 'Pending Review')}
           value={pending}
           icon={Clock}
           color="orange"
         />
         <StatCard
-          title={t('admin.activePickups', 'In Progress')}
+          title={t('admin.activePickups', 'Active Pickups')}
           value={inProgress}
           icon={RotateCw}
           color="blue"
         />
         <StatCard
-          title={t('admin.resolvedCleanups', 'Completed')}
+          title={t('admin.resolvedCleanups', 'Resolved Cleanups')}
           value={completed}
           icon={CheckCircle2}
           color="green"
@@ -146,21 +115,21 @@ const AdminDashboard = () => {
 
       {/* WASTE HOTSPOTS HIGHLIGHT BANNER */}
       {hotspotSummary && (
-        <div className="bg-gradient-to-r from-rose-500/10 via-amber-500/5 to-emerald-500/10 rounded-xl p-4 sm:p-5 border border-rose-200/60 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-linear-to-r from-rose-50 via-amber-50/50 to-emerald-50 rounded-3xl p-5 border border-rose-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-rose-500 text-white flex items-center justify-center font-bold shrink-0 shadow-xs">
+            <div className="w-12 h-12 rounded-2xl bg-rose-500 text-white flex items-center justify-center font-bold shrink-0 shadow-xs">
               <Flame className="w-6 h-6 animate-pulse" />
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-extrabold text-slate-900 text-sm">
-                  Active Waste Hotspots Monitored
+                <h3 className="font-extrabold text-slate-900 text-sm font-heading">
+                  {t('hotspots.title', 'Active Waste Hotspots Monitored')}
                 </h3>
-                <span className="bg-rose-100 text-rose-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full uppercase">
-                  {hotspotSummary.highRisk || 0} Urgent Zones
+                <span className="bg-rose-100 text-rose-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                  {hotspotSummary.highRisk || 0} {t('priority.High', 'Urgent Zones')}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-slate-600 mt-0.5 font-medium">
                 {hotspotSummary.totalHotspots || 0} municipal areas monitored • {hotspotSummary.totalPending || 0} pending complaints in active zones
               </p>
             </div>
@@ -170,163 +139,163 @@ const AdminDashboard = () => {
             to="/admin/hotspots"
             className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors shrink-0 cursor-pointer"
           >
-            <span>Open Hotspots Module</span>
+            <span>{t('admin.hotspotsModule', 'Open Hotspots Module')}</span>
             <ArrowRight className="w-4 h-4 text-emerald-400" />
           </Link>
         </div>
       )}
 
-      {/* 2. RECENT COMPLAINTS TABLE (Screenshot 5) */}
-      <div className="bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-bold text-slate-800 tracking-tight">
+      {/* 2. RECENT COMPLAINTS TABLE */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+        <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+          <h2 className="text-base font-bold text-slate-900 tracking-tight font-heading">
             {t('citizen.recentComplaints', 'Recent Complaints')}
           </h2>
+          <Link to="/admin/complaints" className="text-xs font-bold text-[#168A45] hover:underline">
+            {t('citizen.viewAll', 'View All')}
+          </Link>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 text-slate-400 font-semibold uppercase text-[11px] bg-slate-50/50">
-                <th className="py-3 px-4">{t('nav.complaints', 'ID')}</th>
-                <th className="py-3 px-4">{t('citizen.location', 'Location')}</th>
-                <th className="py-3 px-4">{t('citizen.wasteType', 'Type')}</th>
-                <th className="py-3 px-4">{t('status.Status', 'Status')}</th>
-                <th className="py-3 px-4">{t('auth.date', 'Date')}</th>
-                <th className="py-3 px-4 text-right">{t('common.action', 'Action')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {complaints.length === 0 ? (
-                <tr>
-                  <td colSpan="6" className="text-center py-8 text-slate-400 text-xs">
-                    {t('common.noData', 'No complaints registered in the system yet.')}
-                  </td>
-                </tr>
-              ) : (
-                complaints.slice(0, 5).map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3.5 px-4 font-bold text-slate-800">
-                      {item.id}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600">
-                      {item.location}
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-700">
-                      {item.wasteType}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <StatusBadge status={item.status} />
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
-                      {item.date}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => setViewComplaint(item)}
-                        className="text-[#168A45] hover:text-[#127339] font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        {t('common.view', 'View')}
-                      </button>
-                    </td>
+        {complaints.length === 0 ? (
+          <div className="text-center py-8 text-slate-400 text-xs font-medium bg-slate-50/50 rounded-2xl border border-dashed border-slate-200">
+            {t('common.noData', 'No complaints registered in the system yet.')}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {/* 1. Mobile Cards (< 640px) */}
+            <div className="block sm:hidden space-y-3">
+              {complaints.slice(0, 5).map((item) => (
+                <div
+                  key={item.id}
+                  onClick={() => setViewComplaint(item)}
+                  className="bg-slate-50/70 p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs hover:border-slate-300 transition-all space-y-2.5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-mono font-bold text-xs text-slate-900">{item.id}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-white text-slate-700 font-semibold border border-slate-200/80 truncate">
+                        {t(`wasteTypes.${item.wasteType}`, item.wasteType)}
+                      </span>
+                    </div>
+                    <StatusBadge status={item.status} />
+                  </div>
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span className="truncate max-w-[180px] font-medium" title={item.location}>📍 {item.location}</span>
+                    <span className="text-[11px] text-slate-400 font-mono">📅 {item.date}</span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200/60 flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => setViewComplaint(item)}
+                      className="text-[#168A45] hover:text-[#127339] font-bold text-xs hover:underline cursor-pointer"
+                    >
+                      {t('common.view', 'View Details')} &rarr;
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 2. Desktop Table (>= 640px) */}
+            <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200/80">
+              <table className="w-full text-left border-collapse text-xs min-w-[600px]">
+                <thead>
+                  <tr className="border-b border-slate-200/80 text-slate-500 font-bold uppercase text-[10px] tracking-wider bg-slate-50/80">
+                    <th className="py-3 px-4">{t('tables.complaintId', 'ID')}</th>
+                    <th className="py-3 px-4">{t('tables.location', 'Location')}</th>
+                    <th className="py-3 px-4">{t('tables.category', 'Type')}</th>
+                    <th className="py-3 px-4">{t('tables.status', 'Status')}</th>
+                    <th className="py-3 px-4">{t('tables.date', 'Date')}</th>
+                    <th className="py-3 px-4 text-right">{t('tables.actions', 'Action')}</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {complaints.slice(0, 5).map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                      <td className="py-3.5 px-4 font-mono font-bold text-slate-900 text-xs">
+                        {item.id}
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-700 font-medium text-xs max-w-[200px] truncate" title={item.location}>
+                        {item.location}
+                      </td>
+                      <td className="py-3.5 px-4 font-medium text-slate-800 text-xs">
+                        {t(`wasteTypes.${item.wasteType}`, item.wasteType)}
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap font-medium text-xs">
+                        {item.date}
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          onClick={() => setViewComplaint(item)}
+                          className="text-[#168A45] hover:text-[#127339] font-semibold text-xs hover:underline cursor-pointer"
+                        >
+                          {t('common.view', 'View')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 3. TWO-COLUMN BOTTOM SECTION (Screenshot 5) */}
+      {/* 3. TWO-COLUMN BOTTOM SECTION */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
-        {/* Left Card: Assign Sanitation Worker */}
-        <div id="quick-assign-form" className="lg:col-span-5 bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
-          <h2 className="text-base font-bold text-slate-800 mb-4 tracking-tight">
-            Assign Sanitation Worker
-          </h2>
-
-          <form onSubmit={handleQuickAssign} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Complaint ID
-              </label>
-              <select
-                value={selectedComplaintId}
-                onChange={(e) => setSelectedComplaintId(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800 bg-white disabled:bg-slate-50 disabled:text-slate-400"
-                disabled={unassignedComplaints.length === 0}
-              >
-                <option value="">
-                  {unassignedComplaints.length === 0 ? '-- No Pending Complaints Available --' : '-- Select Complaint --'}
-                </option>
-                {unassignedComplaints.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id} - {c.location} ({c.wasteType})
-                  </option>
-                ))}
-              </select>
+        {/* Left Card: Worker Dispatch Module Gateway */}
+        <div className="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-bold text-slate-900 tracking-tight font-heading">
+                {t('admin.workerDispatchGateway', 'Worker Assignment & Dispatch')}
+              </h2>
+              <span className="text-xs bg-emerald-50 text-emerald-800 font-bold px-2.5 py-1 rounded-full border border-emerald-200">
+                Single Module
+              </span>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Sanitation Worker
-              </label>
-              <select
-                value={selectedDriverId}
-                onChange={(e) => setSelectedDriverId(e.target.value)}
-                required
-                className="w-full px-3.5 py-2.5 rounded-[8px] border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800 bg-white disabled:bg-slate-50 disabled:text-slate-400"
-                disabled={drivers.length === 0}
-              >
-                <option value="">
-                  {drivers.length === 0 ? '-- No Registered Sanitation Workers Available --' : '-- Select Sanitation Worker (Free & On Duty Prioritized) --'}
-                </option>
-                {[...drivers].sort((a, b) => {
-                  const aOnDuty = a.status === 'Active' || a.status === 'On Duty';
-                  const bOnDuty = b.status === 'Active' || b.status === 'On Duty';
-                  const aFree = aOnDuty && (parseInt(a.activeTasks, 10) || 0) === 0;
-                  const bFree = bOnDuty && (parseInt(b.activeTasks, 10) || 0) === 0;
-                  if (aFree && !bFree) return -1;
-                  if (!aFree && bFree) return 1;
-                  if (aOnDuty && !bOnDuty) return -1;
-                  if (!aOnDuty && bOnDuty) return 1;
-                  return (parseInt(a.activeTasks, 10) || 0) - (parseInt(b.activeTasks, 10) || 0);
-                }).map((d) => {
-                  const isOnDuty = d.status === 'Active' || d.status === 'On Duty';
-                  const activeCount = parseInt(d.activeTasks, 10) || 0;
-                  const statusTag = !isOnDuty ? '[OFF DUTY]' : (activeCount === 0 ? '🟢 [FREE & ON DUTY]' : `🟡 [BUSY - ${activeCount} TASKS]`);
-                  return (
-                    <option key={d.id} value={d.id}>
-                      {statusTag} {d.name} ({d.zone || 'Central Zone'})
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            <p className="text-xs text-slate-600 leading-relaxed font-medium mb-4">
+              All worker task allocations, route assignments, and busy worker queue management are performed exclusively in the dedicated <strong>Assign Worker</strong> module.
+            </p>
 
-            <button
-              type="submit"
-              disabled={assigning || unassignedComplaints.length === 0 || drivers.length === 0}
-              className="bg-[#168A45] hover:bg-[#127339] disabled:opacity-50 text-white px-6 py-2.5 rounded-[6px] font-semibold text-xs transition-all shadow-xs flex items-center justify-center gap-1.5"
+            <div className="space-y-2.5 p-3.5 bg-slate-50/80 rounded-2xl border border-slate-200/70 text-xs text-slate-700">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-medium">Pending Complaints Awaiting Dispatch:</span>
+                <strong className="font-bold text-emerald-800 font-mono">{unassignedComplaints.length}</strong>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/60">
+                <span className="text-slate-500 font-medium">Registered Sanitation Workers:</span>
+                <strong className="font-bold text-slate-800 font-mono">{drivers.length}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5">
+            <Link
+              to="/admin/assign-worker"
+              className="w-full bg-[#168A45] hover:bg-[#127339] text-white py-3 rounded-xl font-bold text-xs transition-all shadow-xs hover:shadow-glow-primary active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer"
             >
-              {assigning ? 'Assigning...' : 'Assign'}
-            </button>
-          </form>
+              <span>{t('admin.assignWorkerBtn', 'Open Assign Worker Module')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </div>
 
         {/* Right Card: Complaints by Type Pie Chart */}
-        <div className="lg:col-span-7 bg-white rounded-[10px] p-6 border border-slate-100 shadow-soft">
-          <h2 className="text-base font-bold text-slate-800 mb-4 tracking-tight">
-            Complaints by Type
+        <div className="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+          <h2 className="text-base font-bold text-slate-900 mb-4 tracking-tight font-heading">
+            Complaints by Garbage Category
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-4">
             {/* Pie Chart */}
             <div className="sm:col-span-7 h-48 flex items-center justify-center">
               {total === 0 ? (
-                <p className="text-xs text-slate-400 text-center">No complaint breakdown data yet.</p>
+                <p className="text-xs text-slate-400 text-center font-medium">{t('common.noData', 'No complaint breakdown data yet.')}</p>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -343,30 +312,30 @@ const AdminDashboard = () => {
                     </Pie>
                     <Tooltip
                       formatter={(val, name) => [`${val} reports`, name]}
-                      contentStyle={{ borderRadius: '8px', fontSize: '12px' }}
+                      contentStyle={{ borderRadius: '12px', fontSize: '12px', border: '1px solid #E2E8F0' }}
                     />
                   </PieChart>
                 </ResponsiveContainer>
               )}
             </div>
 
-            {/* Legend List (Matching Screenshot 5) */}
-            <div className="sm:col-span-5 space-y-2.5 text-xs">
+            {/* Legend List */}
+            <div className="sm:col-span-5 space-y-2.5 text-xs font-semibold">
               <div className="flex items-center gap-2.5">
-                <span className="w-3.5 h-3.5 rounded-xs bg-[#3B82F6] shrink-0"></span>
-                <span className="text-slate-700 font-medium">Plastic</span>
+                <span className="w-3 h-3 rounded-md bg-[#3B82F6] shrink-0"></span>
+                <span className="text-slate-700">Plastic Waste</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-3.5 h-3.5 rounded-xs bg-[#C25E2B] shrink-0"></span>
-                <span className="text-slate-700 font-medium">Garbage</span>
+                <span className="w-3 h-3 rounded-md bg-[#C25E2B] shrink-0"></span>
+                <span className="text-slate-700">General Garbage</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-3.5 h-3.5 rounded-xs bg-[#14B8A6] shrink-0"></span>
-                <span className="text-slate-700 font-medium">Waste</span>
+                <span className="w-3 h-3 rounded-md bg-[#14B8A6] shrink-0"></span>
+                <span className="text-slate-700">Organic Waste</span>
               </div>
               <div className="flex items-center gap-2.5">
-                <span className="w-3.5 h-3.5 rounded-xs bg-[#EAB308] shrink-0"></span>
-                <span className="text-slate-700 font-medium">Other</span>
+                <span className="w-3 h-3 rounded-md bg-[#EAB308] shrink-0"></span>
+                <span className="text-slate-700">Other Types</span>
               </div>
             </div>
           </div>
@@ -380,15 +349,6 @@ const AdminDashboard = () => {
         onClose={() => setViewComplaint(null)}
         complaint={viewComplaint}
         role="admin"
-        onAssignClick={(c) => {
-          setViewComplaint(null);
-          setSelectedComplaintId(c.id);
-          showToast(`Selected complaint ${c.id} for quick assignment`, 'info');
-          const assignSection = document.getElementById('quick-assign-form');
-          if (assignSection) {
-            assignSection.scrollIntoView({ behavior: 'smooth' });
-          }
-        }}
       />
 
     </div>

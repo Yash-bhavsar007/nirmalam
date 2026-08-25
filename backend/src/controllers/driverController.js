@@ -2,6 +2,31 @@ import { query } from '../config/database.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { formatComplaint } from './complaintController.js';
 
+const generateDriverCode = async (prefix = 'WRK') => {
+  const existingDrivers = await query(`SELECT driver_code FROM drivers WHERE driver_code LIKE 'WRK-%' OR driver_code LIKE 'DRV-%'`);
+  let maxSeq = 0;
+  for (const d of existingDrivers.rows) {
+    const match = (d.driver_code || '').match(/^(?:WRK|DRV)-(\d+)/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!isNaN(num) && num > maxSeq) maxSeq = num;
+    }
+  }
+  let nextNum = maxSeq + 1;
+  let code = `${prefix}-${String(nextNum).padStart(3, '0')}`;
+  let unique = false;
+  while (!unique) {
+    const chk = await query(`SELECT 1 FROM drivers WHERE driver_code = $1`, [code]);
+    if (chk.rows.length === 0) {
+      unique = true;
+    } else {
+      nextNum += 1;
+      code = `${prefix}-${String(nextNum).padStart(3, '0')}`;
+    }
+  }
+  return code;
+};
+
 export const getAllDrivers = async (req, res, next) => {
   try {
     const driversRes = await query(`
@@ -159,8 +184,7 @@ export const updateDriverStatus = async (req, res, next) => {
     }
 
     if (updateRes.rows.length === 0 && authUserId) {
-      const countRes = await query('SELECT COUNT(*) FROM drivers');
-      const driverCode = `WRK-${String(parseInt(countRes.rows[0].count, 10) + 1).padStart(3, '0')}`;
+      const driverCode = await generateDriverCode('WRK');
       updateRes = await query(`
         INSERT INTO drivers (driver_code, user_id, zone, availability_status, rating, completed_tasks, active_tasks)
         VALUES ($1, $2, 'Central Municipal Sanitation Zone', $3, 5.0, 0, 0)
@@ -262,8 +286,7 @@ export const updateMyLocation = async (req, res, next) => {
     `, [lat, lng, acc, userId]);
 
     if (updateRes.rows.length === 0) {
-      const countRes = await query('SELECT COUNT(*) FROM drivers');
-      const driverCode = `DRV-${String(parseInt(countRes.rows[0].count, 10) + 1).padStart(3, '0')}`;
+      const driverCode = await generateDriverCode('DRV');
       updateRes = await query(`
         INSERT INTO drivers (driver_code, user_id, zone, availability_status, rating, completed_tasks, active_tasks, latitude, longitude, current_latitude, current_longitude, location_accuracy, last_location_update)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $8, $9, $10, NOW())
@@ -344,8 +367,7 @@ export const getMyTasks = async (req, res, next) => {
     // Ensure driver record exists for this user
     let driverRes = await query('SELECT * FROM drivers WHERE user_id = $1', [userId]);
     if (driverRes.rows.length === 0) {
-      const countRes = await query('SELECT COUNT(*) FROM drivers');
-      const driverCode = `DRV-${String(parseInt(countRes.rows[0].count, 10) + 1).padStart(3, '0')}`;
+      const driverCode = await generateDriverCode('DRV');
       driverRes = await query(`
         INSERT INTO drivers (driver_code, user_id, zone, availability_status, rating, completed_tasks, active_tasks, latitude, longitude)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)

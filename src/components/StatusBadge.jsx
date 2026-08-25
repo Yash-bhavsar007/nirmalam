@@ -7,34 +7,70 @@ const StatusBadge = ({ status }) => {
   const getBadgeStyle = () => {
     switch (status?.toLowerCase()) {
       case 'pending':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return {
+          wrapper: 'bg-amber-50 text-amber-800 border-amber-200/80',
+          dot: 'bg-amber-500'
+        };
+      case 'queued':
+        return {
+          wrapper: 'bg-purple-50 text-purple-800 border-purple-200/80 font-medium',
+          dot: 'bg-purple-500'
+        };
       case 'in progress':
       case 'assigned':
       case 'accepted':
       case 'on the way':
-        return 'bg-sky-50 text-sky-700 border-sky-200';
+      case 'in transit':
+        return {
+          wrapper: 'bg-sky-50 text-sky-800 border-sky-200/80',
+          dot: 'bg-sky-500'
+        };
       case 'completed':
       case 'resolved':
       case 'waste collected':
-        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+        return {
+          wrapper: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+          dot: 'bg-emerald-500'
+        };
+      case 'rejected':
+      case 'cancelled':
+        return {
+          wrapper: 'bg-rose-50 text-rose-800 border-rose-200/80',
+          dot: 'bg-rose-500'
+        };
       case 'high':
-        return 'bg-rose-50 text-rose-700 border-rose-200 font-semibold';
+      case 'urgent':
+        return {
+          wrapper: 'bg-rose-50 text-rose-800 border-rose-200/80 font-bold',
+          dot: 'bg-rose-500'
+        };
       case 'medium':
-        return 'bg-amber-50 text-amber-700 border-amber-200';
+        return {
+          wrapper: 'bg-amber-50 text-amber-800 border-amber-200/80',
+          dot: 'bg-amber-500'
+        };
       case 'low':
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+        return {
+          wrapper: 'bg-slate-100 text-slate-700 border-slate-200/80',
+          dot: 'bg-slate-400'
+        };
       default:
-        return 'bg-slate-100 text-slate-600 border-slate-200';
+        return {
+          wrapper: 'bg-slate-100 text-slate-700 border-slate-200/80',
+          dot: 'bg-slate-400'
+        };
     }
   };
 
+  const badgeStyle = getBadgeStyle();
   const translatedText = status ? t(`status.${status}`, t(`priority.${status}`, status)) : 'Unknown';
 
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold border ${getBadgeStyle()}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badgeStyle.wrapper} tracking-wide shadow-2xs`}
     >
-      {translatedText}
+      <span className={`w-1.5 h-1.5 rounded-full ${badgeStyle.dot} shrink-0`} />
+      <span>{translatedText}</span>
     </span>
   );
 };

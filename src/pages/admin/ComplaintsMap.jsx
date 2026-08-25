@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { complaintService } from '../../services/complaintService';
 import { driverService } from '../../services/driverService';
 import { analyticsService } from '../../services/analyticsService';
@@ -7,13 +8,11 @@ import { useLanguage } from '../../context/LanguageContext';
 import MapComponent from '../../components/MapComponent';
 import StatusBadge from '../../components/StatusBadge';
 import ComplaintDetailsModal from '../../components/ComplaintDetailsModal';
-import Modal from '../../components/Modal';
 import Loading from '../../components/Loading';
 import {
   Layers,
   RefreshCw,
   Route,
-  Sparkles,
   Search,
   MapPin,
   Crosshair,
@@ -22,7 +21,6 @@ import {
   CheckCircle2,
   Clock,
   RotateCw,
-  Radio,
   SlidersHorizontal
 } from 'lucide-react';
 
@@ -59,9 +57,6 @@ const ComplaintsMap = () => {
 
   // Modals
   const [inspectModalComplaint, setInspectModalComplaint] = useState(null);
-  const [assignModalComplaint, setAssignModalComplaint] = useState(null);
-  const [selectedDriverId, setSelectedDriverId] = useState('');
-  const [assigning, setAssigning] = useState(false);
 
   const isMountedRef = useRef(true);
 
@@ -151,29 +146,6 @@ const ComplaintsMap = () => {
     }
   };
 
-  // Quick In-Map Sanitation Worker Assignment
-  const handleAssignSubmit = async (e) => {
-    e.preventDefault();
-    if (!assignModalComplaint || !selectedDriverId) {
-      showToast('Please select a sanitation worker', 'error');
-      return;
-    }
-
-    setAssigning(true);
-    try {
-      await complaintService.assignWorker(assignModalComplaint.id, selectedDriverId);
-      const assignedDrv = drivers.find(d => d.id === selectedDriverId);
-      showToast(`Incident ${assignModalComplaint.id} assigned to sanitation worker ${assignedDrv?.name || 'Worker'}!`, 'success');
-      setAssignModalComplaint(null);
-      setSelectedDriverId('');
-      await loadMapData(true);
-    } catch (err) {
-      showToast(err.message || 'Assignment failed', 'error');
-    } finally {
-      setAssigning(false);
-    }
-  };
-
   // Filter complaints
   const filteredComplaints = complaints.filter((c) => {
     const matchesSearch =
@@ -196,20 +168,18 @@ const ComplaintsMap = () => {
   const resolvedCount = complaints.filter(c => c.status === 'Completed' || c.status === 'Resolved').length;
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 overflow-x-hidden">
       
-      {/* 1. TOP COMMAND BAR */}
-      <div className="bg-white rounded-[12px] p-6 border border-slate-100 shadow-soft flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* 1. TOP HEADER & TELEMETRY CONTROLS */}
+      <div className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-bold text-slate-800 tracking-tight">Complaints Map</h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-[#168A45] border border-emerald-200 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
-              Live
-            </span>
+          <div className="flex items-center gap-2">
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight font-heading">
+              {t('nav.map', 'Complaints Geospatial GIS Map')}
+            </h2>
           </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Live map view of reported complaints and field collection progress.
+          <p className="text-xs text-slate-500 mt-1 font-medium">
+            Real-time geospatial visualization of reported grievances, active worker routes, and cleanup status.
           </p>
         </div>
 
@@ -218,24 +188,24 @@ const ComplaintsMap = () => {
           <button
             onClick={handleOptimizeRoute}
             disabled={optimizing}
-            className="px-4 py-2 bg-[#09252A] hover:bg-[#123940] text-white rounded-[8px] text-xs font-semibold inline-flex items-center gap-2 shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 shadow-xs transition-all disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            {optimizing ? 'Optimizing...' : 'Optimize Route (AI)'}
+            <Route className="w-3.5 h-3.5 text-emerald-400" />
+            <span>{optimizing ? t('common.loading', 'Optimizing Route...') : t('driver.optimizedRoute', 'Optimize Collection Route')}</span>
           </button>
 
           <button
             onClick={handleResetView}
-            className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
             title="Reset Map to City Center"
           >
             <Crosshair className="w-3.5 h-3.5 text-slate-500" />
-            Reset View
+            <span>Reset View</span>
           </button>
 
           <button
             onClick={() => loadMapData(false)}
-            className="p-2 rounded-[8px] bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+            className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer shadow-2xs"
             title={`Last sync: ${lastSyncTime.toLocaleTimeString()}`}
           >
             <RefreshCw className={`w-4 h-4 ${refreshing || loading ? 'animate-spin text-[#168A45]' : ''}`} />
@@ -244,44 +214,44 @@ const ComplaintsMap = () => {
       </div>
 
       {/* 2. LIVE METRIC CARDS */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-[10px] border border-slate-100 shadow-soft flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium">Total Complaints</span>
-            <h4 className="text-xl font-bold text-slate-800">{filteredComplaints.length}</h4>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between min-w-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider block truncate">{t('admin.totalComplaints', 'Total Complaints')}</span>
+            <h4 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1 font-heading truncate">{filteredComplaints.length}</h4>
           </div>
-          <span className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">
+          <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center font-bold text-sm shadow-2xs shrink-0 ml-2">
             📍
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-[10px] border border-slate-100 shadow-soft flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium">Pending Dispatch</span>
-            <h4 className="text-xl font-bold text-amber-600">{pendingCount}</h4>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between min-w-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider block truncate">{t('admin.pendingReview', 'Pending Dispatch')}</span>
+            <h4 className="text-xl sm:text-2xl font-bold text-amber-600 mt-1 font-heading truncate">{pendingCount}</h4>
           </div>
-          <span className="w-9 h-9 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center font-bold text-sm">
-            <Clock className="w-4 h-4 text-amber-600" />
+          <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-50 text-amber-700 border border-amber-200/70 flex items-center justify-center font-bold text-sm shadow-2xs shrink-0 ml-2">
+            <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-amber-600" />
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-[10px] border border-slate-100 shadow-soft flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium">In Progress Pickups</span>
-            <h4 className="text-xl font-bold text-sky-600">{inProgressCount}</h4>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between min-w-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider block truncate">{t('admin.activePickups', 'In Progress Pickups')}</span>
+            <h4 className="text-xl sm:text-2xl font-bold text-sky-600 mt-1 font-heading truncate">{inProgressCount}</h4>
           </div>
-          <span className="w-9 h-9 rounded-full bg-sky-50 text-sky-600 flex items-center justify-center font-bold text-sm">
-            <RotateCw className="w-4 h-4 text-sky-600" />
+          <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-sky-50 text-sky-700 border border-sky-200/70 flex items-center justify-center font-bold text-sm shadow-2xs shrink-0 ml-2">
+            <RotateCw className="w-4 h-4 sm:w-5 sm:h-5 text-sky-600" />
           </span>
         </div>
 
-        <div className="bg-white p-4 rounded-[10px] border border-slate-100 shadow-soft flex items-center justify-between">
-          <div>
-            <span className="text-xs text-slate-400 font-medium">Resolved Areas</span>
-            <h4 className="text-xl font-bold text-emerald-600">{resolvedCount}</h4>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex items-center justify-between min-w-0">
+          <div className="min-w-0 flex-1">
+            <span className="text-[10px] sm:text-[11px] text-slate-400 font-bold uppercase tracking-wider block truncate">{t('admin.resolvedCleanups', 'Resolved Cleanups')}</span>
+            <h4 className="text-xl sm:text-2xl font-bold text-emerald-600 mt-1 font-heading truncate">{resolvedCount}</h4>
           </div>
-          <span className="w-9 h-9 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <span className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200/70 flex items-center justify-center font-bold text-sm shadow-2xs shrink-0 ml-2">
+            <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
           </span>
         </div>
       </div>
@@ -293,15 +263,15 @@ const ComplaintsMap = () => {
         <div className="lg:col-span-8 space-y-4">
           
           {/* Layer Switcher Pill Bar */}
-          <div className="bg-white rounded-[10px] p-3.5 border border-slate-100 shadow-soft flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="flex flex-wrap items-center gap-2.5">
-              <span className="font-bold text-slate-700 flex items-center gap-1.5 mr-1">
+              <span className="font-bold text-slate-800 flex items-center gap-1.5 mr-1">
                 <Layers className="w-4 h-4 text-slate-400" />
-                GIS Layers:
+                GIS Overlays:
               </span>
 
-              <label className={`cursor-pointer px-3 py-1 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                showComplaintsLayer ? 'bg-emerald-50 text-[#168A45] border-emerald-300 shadow-xs' : 'bg-slate-50 text-slate-500 border-slate-200'
+              <label className={`cursor-pointer px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs ${
+                showComplaintsLayer ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-slate-50 text-slate-500 border-slate-200'
               }`}>
                 <input
                   type="checkbox"
@@ -314,8 +284,8 @@ const ComplaintsMap = () => {
               </label>
 
               {optimizedRoute && (
-                <label className={`cursor-pointer px-3 py-1 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                  showRouteLayer ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-xs' : 'bg-slate-50 text-slate-500 border-slate-200'
+                <label className={`cursor-pointer px-3.5 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all shadow-2xs ${
+                  showRouteLayer ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-slate-50 text-slate-500 border-slate-200'
                 }`}>
                   <input
                     type="checkbox"
@@ -324,7 +294,7 @@ const ComplaintsMap = () => {
                     className="hidden"
                   />
                   <Route className="w-3.5 h-3.5 text-amber-600" />
-                  TSP Collection Route ({optimizedRoute.stops?.length || 0} Stops)
+                  Collection Route ({optimizedRoute.stops?.length || 0} Stops)
                 </label>
               )}
             </div>
@@ -332,7 +302,7 @@ const ComplaintsMap = () => {
             {selectedComplaint && (
               <button
                 onClick={() => setSelectedComplaint(null)}
-                className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline cursor-pointer"
+                className="text-[11px] font-bold text-slate-500 hover:text-slate-900 underline cursor-pointer"
               >
                 Clear Pin Focus
               </button>
@@ -340,9 +310,9 @@ const ComplaintsMap = () => {
           </div>
 
           {/* Interactive Leaflet Map Container */}
-          <div className="bg-white rounded-[12px] p-3 border border-slate-100 shadow-soft">
+          <div className="bg-white rounded-3xl p-3 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] overflow-hidden">
             {loading ? (
-              <Loading text="Rendering live GIS satellite overlay & incident telemetry..." />
+              <Loading text={t('common.loading', 'Rendering live GIS satellite overlay & incident telemetry...')} />
             ) : (
               <MapComponent
                 complaints={showComplaintsLayer ? filteredComplaints : []}
@@ -365,13 +335,13 @@ const ComplaintsMap = () => {
         {/* Right: Live Dynamic Incidents Stream & Filter Panel (4 Columns) */}
         <div className="lg:col-span-4 space-y-4">
           
-          <div className="bg-white rounded-[12px] p-5 border border-slate-100 shadow-soft space-y-4">
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
+              <h3 className="font-bold text-sm text-slate-900 font-heading flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-[#168A45]" />
-                Incident Quick Filter
+                <span>Incident Quick Filter</span>
               </h3>
-              <span className="text-xs font-semibold text-slate-500">
+              <span className="text-xs font-bold text-slate-500">
                 {filteredComplaints.length} found
               </span>
             </div>
@@ -383,25 +353,25 @@ const ComplaintsMap = () => {
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search ID, location, citizen..."
-                className="w-full pl-9 pr-3.5 py-2 rounded-[8px] border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#168A45]"
+                placeholder={t('common.search', 'Search ID, location, citizen...')}
+                className="w-full pl-9 pr-3.5 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs font-medium"
               />
             </div>
 
             {/* Status Filter Tabs */}
-            <div className="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-[8px] text-[11px] font-semibold">
+            <div className="grid grid-cols-4 gap-1 bg-slate-100/80 p-1 rounded-xl text-[11px] font-bold">
               {['All', 'Pending', 'In Progress', 'Completed'].map((st) => (
                 <button
                   key={st}
                   type="button"
                   onClick={() => setStatusFilter(st)}
-                  className={`py-1.5 rounded-md text-center transition-all cursor-pointer ${
+                  className={`py-1.5 rounded-lg text-center transition-all cursor-pointer ${
                     statusFilter === st
                       ? 'bg-white text-slate-900 shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  {st === 'In Progress' ? 'Active' : st}
+                  {st === 'In Progress' ? 'Active' : st === 'All' ? t('common.all', 'All') : t(`status.${st}`, st)}
                 </button>
               ))}
             </div>
@@ -409,31 +379,31 @@ const ComplaintsMap = () => {
             {/* Waste Type and Priority Filters */}
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Waste Type</label>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t('tables.category', 'Waste Type')}</label>
                 <select
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 text-xs bg-white text-slate-700 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-semibold shadow-2xs"
                 >
-                  <option value="All">All Types</option>
-                  <option value="Plastic">Plastic</option>
-                  <option value="Garbage">Garbage</option>
-                  <option value="Waste">Waste</option>
-                  <option value="Other">Other</option>
+                  <option value="All">{t('common.all', 'All Types')}</option>
+                  <option value="Plastic">{t('wasteTypes.Plastic', 'Plastic')}</option>
+                  <option value="Garbage">{t('wasteTypes.Garbage', 'Garbage')}</option>
+                  <option value="Waste">{t('wasteTypes.Organic', 'Waste')}</option>
+                  <option value="Other">{t('wasteTypes.Other', 'Other')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">Priority</label>
+                <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{t('tables.priority', 'Priority')}</label>
                 <select
                   value={priorityFilter}
                   onChange={(e) => setPriorityFilter(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded-md border border-slate-200 text-xs bg-white text-slate-700 focus:outline-none"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-semibold shadow-2xs"
                 >
-                  <option value="All">All Priorities</option>
-                  <option value="High">High Priority</option>
-                  <option value="Medium">Medium Priority</option>
-                  <option value="Low">Low Priority</option>
+                  <option value="All">{t('common.all', 'All Priorities')}</option>
+                  <option value="High">{t('priority.High', 'High Priority')}</option>
+                  <option value="Medium">{t('priority.Medium', 'Medium Priority')}</option>
+                  <option value="Low">{t('priority.Low', 'Low Priority')}</option>
                 </select>
               </div>
             </div>
@@ -441,9 +411,9 @@ const ComplaintsMap = () => {
             {/* Live Incidents Scrollable List */}
             <div className="space-y-2.5 max-h-[400px] overflow-y-auto pr-1">
               {filteredComplaints.length === 0 ? (
-                <div className="text-center py-8 text-slate-400 text-xs bg-slate-50 rounded-[8px] border border-dashed border-slate-200">
+                <div className="text-center py-8 text-slate-400 text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200 font-medium">
                   <MapPin className="w-6 h-6 mx-auto mb-1 text-slate-300" />
-                  No incidents match the selected filters.
+                  {t('common.noData', 'No incidents match the selected filters.')}
                 </div>
               ) : (
                 filteredComplaints.map((item) => {
@@ -453,36 +423,36 @@ const ComplaintsMap = () => {
                     <div
                       key={item.id}
                       onClick={() => handleFocusComplaint(item)}
-                      className={`p-3 rounded-[10px] border transition-all cursor-pointer space-y-2 ${
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer space-y-2 ${
                         isSelected
-                          ? 'bg-emerald-50/90 border-emerald-500 ring-2 ring-emerald-400/40 shadow-xs'
-                          : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/60'
+                          ? 'bg-emerald-50/90 border-emerald-500 ring-2 ring-emerald-400/40 shadow-2xs'
+                          : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/60'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-xs text-slate-900">{item.id}</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-                            {item.wasteType}
+                          <span className="font-mono font-bold text-xs text-slate-900">{item.id}</span>
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">
+                            {t(`wasteTypes.${item.wasteType}`, item.wasteType)}
                           </span>
                         </div>
                         <StatusBadge status={item.status} />
                       </div>
 
-                      <p className="text-[11px] text-slate-600 truncate flex items-center gap-1">
+                      <p className="text-[11px] text-slate-600 truncate flex items-center gap-1 font-medium">
                         <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>{item.location}</span>
                       </p>
 
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px]">
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               handleFocusComplaint(item);
                             }}
-                            className="text-sky-700 bg-sky-50 hover:bg-sky-100 px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                            className="text-sky-700 bg-sky-50 hover:bg-sky-100 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-2xs"
                           >
                             <Crosshair className="w-3 h-3" /> Focus
                           </button>
@@ -493,23 +463,20 @@ const ComplaintsMap = () => {
                               e.stopPropagation();
                               setInspectModalComplaint(item);
                             }}
-                            className="text-slate-700 bg-slate-100 hover:bg-slate-200 px-2 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 cursor-pointer"
+                            className="text-slate-700 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
                           >
-                            <Eye className="w-3 h-3" /> Inspect
+                            <Eye className="w-3 h-3" /> {t('common.view', 'Details')}
                           </button>
                         </div>
 
                         {(!item.assignedDriverName || item.status === 'Pending') && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAssignModalComplaint(item);
-                            }}
-                            className="text-white bg-[#168A45] hover:bg-[#127339] px-2.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-1 shadow-2xs cursor-pointer"
+                          <Link
+                            to={`/admin/assign-worker?complaintId=${encodeURIComponent(item.id)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-white bg-[#168A45] hover:bg-[#127339] px-3 py-1 rounded-lg text-[10px] font-bold inline-flex items-center gap-1 shadow-2xs cursor-pointer transition-all hover:shadow-xs"
                           >
-                            <UserCheck className="w-3 h-3" /> Assign
-                          </button>
+                            <UserCheck className="w-3 h-3" /> <span>{t('admin.assignWorkerBtn', 'Assign')}</span>
+                          </Link>
                         )}
                       </div>
                     </div>
@@ -530,84 +497,8 @@ const ComplaintsMap = () => {
           complaint={inspectModalComplaint}
           onClose={() => setInspectModalComplaint(null)}
           role="admin"
-          onAssignClick={(c) => {
-            setInspectModalComplaint(null);
-            setAssignModalComplaint(c);
-          }}
         />
       )}
-
-      {/* 5. MODAL: FAST IN-MAP SANITATION WORKER ASSIGNMENT */}
-      <Modal
-        isOpen={!!assignModalComplaint}
-        onClose={() => setAssignModalComplaint(null)}
-        title={`Assign Sanitation Worker - ${assignModalComplaint?.id}`}
-        maxWidth="max-w-md"
-      >
-        <form onSubmit={handleAssignSubmit} className="space-y-4">
-          <div className="p-3 bg-slate-50 rounded-[8px] text-xs text-slate-600 space-y-1">
-            <p><strong>Incident Location:</strong> {assignModalComplaint?.location}</p>
-            <p><strong>Waste Category:</strong> {assignModalComplaint?.wasteType}</p>
-            <p><strong>Priority Level:</strong> <span className="font-semibold text-slate-800">{assignModalComplaint?.priority}</span></p>
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-semibold text-slate-700">
-                Select Sanitation Worker (Free & On Duty Prioritized) *
-              </label>
-              <span className="text-[10px] text-emerald-700 font-bold">
-                {drivers.filter(d => (d.status === 'Active' || d.status === 'On Duty') && (parseInt(d.activeTasks, 10) || 0) === 0).length} Free
-              </span>
-            </div>
-            <select
-              value={selectedDriverId}
-              onChange={(e) => setSelectedDriverId(e.target.value)}
-              required
-              className="w-full px-3 py-2.5 rounded-[8px] border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#168A45] text-xs text-slate-800 bg-white"
-            >
-              <option value="">-- Choose Free & Available Sanitation Worker --</option>
-              {[...drivers].sort((a, b) => {
-                const aOnDuty = a.status === 'Active' || a.status === 'On Duty';
-                const bOnDuty = b.status === 'Active' || b.status === 'On Duty';
-                const aFree = aOnDuty && (parseInt(a.activeTasks, 10) || 0) === 0;
-                const bFree = bOnDuty && (parseInt(b.activeTasks, 10) || 0) === 0;
-                if (aFree && !bFree) return -1;
-                if (!aFree && bFree) return 1;
-                if (aOnDuty && !bOnDuty) return -1;
-                if (!aOnDuty && bOnDuty) return 1;
-                return (parseInt(a.activeTasks, 10) || 0) - (parseInt(b.activeTasks, 10) || 0);
-              }).map((d) => {
-                const isOnDuty = d.status === 'Active' || d.status === 'On Duty';
-                const activeCount = parseInt(d.activeTasks, 10) || 0;
-                const statusTag = !isOnDuty ? '[OFF DUTY]' : (activeCount === 0 ? '🟢 [FREE & ON DUTY]' : `🟡 [BUSY - ${activeCount} TASKS]`);
-                return (
-                  <option key={d.id} value={d.id}>
-                    {statusTag} {d.name} ({d.zone || 'Central Zone'})
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setAssignModalComplaint(null)}
-              className="px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={assigning || !selectedDriverId}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#168A45] hover:bg-[#127339] rounded-md shadow-xs disabled:opacity-50 cursor-pointer"
-            >
-              {assigning ? 'Dispatching...' : 'Confirm & Dispatch Worker'}
-            </button>
-          </div>
-        </form>
-      </Modal>
 
     </div>
   );

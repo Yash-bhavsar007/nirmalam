@@ -47,6 +47,8 @@ router.put('/:id/status', authenticate, authorize('sanitation_worker', 'driver',
 router.patch('/:id/status', authenticate, authorize('sanitation_worker', 'driver', 'admin'), upload.single('proof'), updateStatusValidationRules, validate, updateComplaintStatus);
 
 // Assign / Reassign sanitation worker (Admin only)
+router.put('/:id/assign', authenticate, authorize('admin'), assignDriverValidationRules, validate, assignWorker);
+router.patch('/:id/assign', authenticate, authorize('admin'), assignDriverValidationRules, validate, assignWorker);
 router.put('/:id/assign-worker', authenticate, authorize('admin'), assignDriverValidationRules, validate, assignWorker);
 router.patch('/:id/assign-worker', authenticate, authorize('admin'), assignDriverValidationRules, validate, assignWorker);
 router.put('/:id/assign-driver', authenticate, authorize('admin'), assignDriverValidationRules, validate, assignDriver);
