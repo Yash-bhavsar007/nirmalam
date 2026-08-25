@@ -1,2 +1,11 @@
-node_modules/
-.git/
+node_modules
+**/node_modules
+.git
+**/.git
+uploads/*
+!uploads/.gitkeep
+public/uploads/*
+!public/uploads/.gitkeep
+*.mp4
+public/*.mp4
+.gemini
