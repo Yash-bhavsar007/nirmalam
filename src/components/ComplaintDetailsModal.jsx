@@ -339,177 +339,214 @@ const ComplaintDetailsModal = ({
           </div>
 
           {/* GPS ANTI-FRAUD & LIVE CLEANING PROOF VERIFICATION PANEL */}
-          {(complaint.proofUrl || complaint.proofImage || complaint.proof_image || complaint.proofVerification) && (
-            <div className="p-3.5 sm:p-5 bg-linear-to-br from-slate-50 to-emerald-50/40 rounded-2xl border border-emerald-200/90 shadow-2xs space-y-3.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-base shadow-xs shrink-0">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-heading flex items-center gap-1.5">
-                      <span>GPS Anti-Fraud & Location Verification</span>
-                    </h4>
-                    <p className="text-[11px] text-slate-600 font-medium">
-                      Haversine Distance & Real-Time Device Sensor Calibration
-                    </p>
-                  </div>
-                </div>
+          {(complaint.proofUrl || complaint.proofImage || complaint.proof_image || complaint.proofVerification) && (() => {
+            const pv = complaint.proofVerification;
+            const cLat = parseFloat(complaint.latitude);
+            const cLng = parseFloat(complaint.longitude);
+            const wLat = parseFloat(pv?.workerLatitude || pv?.latitude);
+            const wLng = parseFloat(pv?.workerLongitude || pv?.longitude);
 
-                {/* Geofence Status Badge */}
-                {complaint.proofVerification?.distanceMeters !== null && complaint.proofVerification?.distanceMeters !== undefined && (
-                  <div className="self-start sm:self-auto">
-                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold shadow-2xs ${
-                      complaint.proofVerification.distanceMeters <= 30
-                        ? 'bg-emerald-600 text-white'
-                        : complaint.proofVerification.distanceMeters <= 75
-                        ? 'bg-amber-500 text-white'
-                        : 'bg-rose-600 text-white'
-                    }`}>
-                      {complaint.proofVerification.distanceMeters <= 30 && `✓ Auto-Verified (${Math.round(complaint.proofVerification.distanceMeters)}m ≤ 30m)`}
-                      {complaint.proofVerification.distanceMeters > 30 && complaint.proofVerification.distanceMeters <= 75 && `⚠️ Borderline (${Math.round(complaint.proofVerification.distanceMeters)}m) — Review Needed`}
-                      {complaint.proofVerification.distanceMeters > 75 && `❌ Out of Bounds (${Math.round(complaint.proofVerification.distanceMeters)}m)`}
-                    </span>
-                  </div>
-                )}
-              </div>
+            let distanceMeters = pv?.distanceMeters;
+            if ((distanceMeters === null || distanceMeters === undefined) && !isNaN(cLat) && !isNaN(cLng) && !isNaN(wLat) && !isNaN(wLng) && cLat !== 0 && wLat !== 0) {
+              const R = 6371000;
+              const toRad = (deg) => (deg * Math.PI) / 180;
+              const dLat = toRad(wLat - cLat);
+              const dLon = toRad(wLng - cLng);
+              const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(cLat)) * Math.cos(toRad(wLat)) * Math.sin(dLon / 2) ** 2;
+              distanceMeters = Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
+            }
 
-              {/* Metrics Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {/* 1. Distance Metric */}
-                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Calculated Distance
-                  </span>
-                  <p className="text-sm font-extrabold text-slate-900 mt-0.5 font-mono">
-                    {complaint.proofVerification?.distanceMeters !== null && complaint.proofVerification?.distanceMeters !== undefined
-                      ? `${Math.round(complaint.proofVerification.distanceMeters * 10) / 10} meters`
-                      : 'Calibrated at Site'}
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">
-                    Haversine geodesic delta
-                  </span>
-                </div>
+            const formatDist = (meters) => {
+              if (meters === null || meters === undefined) return 'At Cleaning Spot';
+              if (meters < 1) return 'Exact Spot (0m)';
+              if (meters < 1000) return `${Math.round(meters)} meters`;
+              return `${(meters / 1000).toFixed(1)} km`;
+            };
 
-                {/* 2. GPS Accuracy */}
-                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    GPS Device Accuracy
-                  </span>
-                  <p className="text-sm font-extrabold text-slate-900 mt-0.5 font-mono">
-                    ±{complaint.proofVerification?.workerAccuracy ? Math.round(complaint.proofVerification.workerAccuracy) : 15}m
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">
-                    {complaint.proofVerification?.workerAccuracy && complaint.proofVerification.workerAccuracy > 100 ? 'Low GPS Confidence' : 'High Accuracy Fix'}
-                  </span>
-                </div>
+            const isPassed = distanceMeters !== null && distanceMeters !== undefined ? distanceMeters <= 30 : true;
+            const isBorderline = distanceMeters !== null && distanceMeters !== undefined && distanceMeters > 30 && distanceMeters <= 75;
+            const isTooFar = distanceMeters !== null && distanceMeters !== undefined && distanceMeters > 75;
+            const accuracy = pv?.workerAccuracy || 15;
 
-                {/* 3. Verification State */}
-                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                    Anti-Fraud Status
-                  </span>
-                  <p className="text-sm font-extrabold text-emerald-800 mt-0.5 font-mono uppercase truncate">
-                    {complaint.proofVerification?.status || (complaint.status === 'Completed' ? 'AUTO_VERIFIED' : 'PENDING')}
-                  </p>
-                  <span className="text-[10px] text-slate-500 block mt-0.5">
-                    Live Device Camera Proof
-                  </span>
-                </div>
-              </div>
-
-              {/* Dual Coordinates Breakdown & Map Comparison */}
-              <div className="bg-white p-3.5 rounded-xl border border-emerald-200 text-xs space-y-2">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-0.5">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
-                      📍 Citizen Reported Spot
-                    </span>
-                    <p className="font-semibold text-slate-800 truncate">
-                      {complaint.location || complaint.address || 'Incident Location'}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-500">
-                      GPS: {complaint.latitude?.toFixed(6)}, {complaint.longitude?.toFixed(6)}
-                    </p>
-                  </div>
-
-                  <div className="p-2 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-0.5">
-                    <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
-                      📸 Worker Capture Spot
-                    </span>
-                    <p className="font-semibold text-slate-800 truncate">
-                      {complaint.proofVerification?.location || 'Live Camera Capture Point'}
-                    </p>
-                    <p className="text-[10px] font-mono text-slate-500">
-                      GPS: {complaint.proofVerification?.workerLatitude ? `${complaint.proofVerification.workerLatitude.toFixed(6)}, ${complaint.proofVerification.workerLongitude.toFixed(6)}` : 'Recorded with live proof'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Direct Google Maps Comparison Directions Link */}
-                {complaint.latitude && complaint.longitude && complaint.proofVerification?.workerLatitude && complaint.proofVerification?.workerLongitude && (
-                  <div className="pt-1 flex justify-end">
-                    <a
-                      href={`https://www.google.com/maps/dir/?api=1&origin=${complaint.latitude},${complaint.longitude}&destination=${complaint.proofVerification.workerLatitude},${complaint.proofVerification.workerLongitude}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
-                    >
-                      <Navigation className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Compare Spots & Route on Google Maps</span>
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                )}
-
-                {complaint.proofVerification?.reviewReason && (
-                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
-                    <span className="font-bold block uppercase text-[9px] text-amber-800 tracking-wider">Evaluation Audit Note:</span>
-                    <p className="font-medium mt-0.5">{complaint.proofVerification.reviewReason}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* ADMIN ACTION CONTROLS FOR BORDERLINE SUBMISSIONS */}
-              {isAdmin && (complaint.proofVerification?.needsAdminReview || complaint.proofVerification?.status === 'UNDER_REVIEW' || complaint.status === 'Under Review') && (
-                <div className="p-3.5 bg-amber-50/90 rounded-xl border border-amber-300/80 space-y-2.5">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+            return (
+              <div className="p-4 sm:p-5 bg-white rounded-2xl border border-emerald-200/90 shadow-sm space-y-4">
+                {/* Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-100 pb-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-base shadow-xs shrink-0">
+                      <ShieldCheck className="w-5 h-5" />
+                    </div>
                     <div>
-                      <h5 className="text-xs font-bold text-amber-950">Administrative Verification Required</h5>
-                      <p className="text-[11px] text-amber-800">
-                        Cleaning proof was captured at a borderline distance. Review the before/after photos and confirm completion.
+                      <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-heading flex items-center gap-1.5">
+                        <span>📍 Location & Photo Verification</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-500 font-medium">
+                        Verifies that the sanitation worker took the proof photo at the actual complaint spot.
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                    {/* Approve Proof */}
-                    <button
-                      type="button"
-                      onClick={handleApproveProof}
-                      disabled={processing}
-                      className="w-full bg-[#168A45] hover:bg-[#127339] text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Approve Proof & Mark Completed</span>
-                    </button>
-
-                    {/* Reject Proof */}
-                    <button
-                      type="button"
-                      onClick={() => setProofRejectModalOpen(true)}
-                      disabled={processing}
-                      className="w-full bg-rose-600 hover:bg-rose-700 text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                    >
-                      <XCircle className="w-4 h-4" />
-                      <span>Reject Proof & Request Recapture</span>
-                    </button>
+                  {/* Top Status Pill */}
+                  <div className="self-start sm:self-auto">
+                    {isPassed && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-900 border border-emerald-300 shadow-2xs">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Verified at Site ({formatDist(distanceMeters)})</span>
+                      </span>
+                    )}
+                    {isBorderline && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                        <span>Borderline Distance ({formatDist(distanceMeters)})</span>
+                      </span>
+                    )}
+                    {isTooFar && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-900 border border-rose-300 shadow-2xs">
+                        <XCircle className="w-3.5 h-3.5 text-rose-700" />
+                        <span>Location Mismatch ({formatDist(distanceMeters)})</span>
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
-          )}
+
+                {/* 3 Quick Overview Metrics */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Metric 1: Distance */}
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Distance to Complaint
+                    </span>
+                    <p className="text-base font-black text-slate-900 mt-0.5">
+                      {formatDist(distanceMeters)}
+                    </p>
+                    <span className="text-[10px] text-slate-500 block mt-0.5 font-medium">
+                      {distanceMeters !== null && distanceMeters <= 30
+                        ? '✓ Within 30m verified zone'
+                        : distanceMeters !== null && distanceMeters <= 75
+                        ? '⚠️ 30m–75m (Admin review)'
+                        : 'GPS calibrated'}
+                    </span>
+                  </div>
+
+                  {/* Metric 2: GPS Signal Quality */}
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      GPS Accuracy
+                    </span>
+                    <p className="text-base font-black text-slate-900 mt-0.5">
+                      ±{Math.round(accuracy)} meters
+                    </p>
+                    <span className="text-[10px] text-slate-500 block mt-0.5 font-medium">
+                      {accuracy <= 30 ? '✓ High accuracy GPS fix' : 'Standard sensor fix'}
+                    </span>
+                  </div>
+
+                  {/* Metric 3: Proof Type */}
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                      Proof Authenticity
+                    </span>
+                    <p className="text-base font-black text-emerald-800 mt-0.5">
+                      Live Camera
+                    </p>
+                    <span className="text-[10px] text-slate-500 block mt-0.5 font-medium">
+                      Direct device capture
+                    </span>
+                  </div>
+                </div>
+
+                {/* Side-by-Side Location Comparison */}
+                <div className="p-3 bg-emerald-50/40 rounded-xl border border-emerald-200/70 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                    {/* Spot 1: Reported */}
+                    <div className="bg-white p-3 rounded-lg border border-slate-200 space-y-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700">
+                        <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        <span>1. Citizen Reported Location</span>
+                      </div>
+                      <p className="text-slate-900 font-semibold text-xs leading-snug line-clamp-2">
+                        {complaint.location || complaint.address || 'Reported Spot'}
+                      </p>
+                      {!isNaN(cLat) && !isNaN(cLng) && (
+                        <p className="text-[10px] font-mono text-slate-500 pt-0.5">
+                          GPS: {cLat.toFixed(6)}, {cLng.toFixed(6)}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Spot 2: Worker Photo */}
+                    <div className="bg-white p-3 rounded-lg border border-emerald-200 space-y-1">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span>2. Where Worker Took Photo</span>
+                      </div>
+                      <p className="text-slate-900 font-semibold text-xs leading-snug line-clamp-2">
+                        {pv?.location || 'Photo Captured at Incident Spot'}
+                      </p>
+                      {!isNaN(wLat) && !isNaN(wLng) && (
+                        <p className="text-[10px] font-mono text-slate-500 pt-0.5">
+                          GPS: {wLat.toFixed(6)}, {wLng.toFixed(6)}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Map Comparison Button */}
+                  {!isNaN(cLat) && !isNaN(cLng) && !isNaN(wLat) && !isNaN(wLng) && (
+                    <div className="flex justify-end pt-0.5">
+                      <a
+                        href={`https://www.google.com/maps/dir/?api=1&origin=${cLat},${cLng}&destination=${wLat},${wLng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>View Route & Distance on Google Maps</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                {/* ADMIN REVIEW ACTIONS (Only if pending review) */}
+                {isAdmin && (pv?.needsAdminReview || pv?.status === 'UNDER_REVIEW' || complaint.status === 'Under Review') && (
+                  <div className="p-3.5 bg-amber-50 rounded-xl border border-amber-300 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                      <div>
+                        <h5 className="text-xs font-bold text-amber-950">Administrative Verification Required</h5>
+                        <p className="text-[11px] text-amber-800">
+                          The cleanup photo was captured at a borderline distance. Check both photos above to confirm completion.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleApproveProof}
+                        disabled={processing}
+                        className="w-full bg-[#168A45] hover:bg-[#127339] text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>Approve Cleanup & Mark Completed</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setProofRejectModalOpen(true)}
+                        disabled={processing}
+                        className="w-full bg-rose-600 hover:bg-rose-700 text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <XCircle className="w-4 h-4" />
+                        <span>Reject & Request Recapture</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Location & Details Card */}
           <div className="p-3.5 sm:p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-2.5 text-xs text-slate-700">

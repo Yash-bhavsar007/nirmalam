@@ -100,16 +100,26 @@ export const formatComplaint = (row, timeline = []) => {
   };
 
   const rawProofVer = mlData?.proof_verification || null;
+  let computedDistance = rawProofVer?.distance_meters;
+  const wLat = rawProofVer?.worker_latitude !== undefined ? parseFloat(rawProofVer.worker_latitude) : (rawProofVer?.latitude ? parseFloat(rawProofVer.latitude) : null);
+  const wLng = rawProofVer?.worker_longitude !== undefined ? parseFloat(rawProofVer.worker_longitude) : (rawProofVer?.longitude ? parseFloat(rawProofVer.longitude) : null);
+  const cLat = parseFloat(row.latitude) || null;
+  const cLng = parseFloat(row.longitude) || null;
+
+  if ((computedDistance === undefined || computedDistance === null) && wLat && wLng && cLat && cLng) {
+    computedDistance = calculateHaversineDistanceMeters(cLat, cLng, wLat, wLng);
+  }
+
   const proofVerification = rawProofVer ? {
     status: rawProofVer.status || (row.status === 'Completed' ? 'AUTO_VERIFIED' : null),
-    geofenceTier: rawProofVer.geofence_tier || (row.status === 'Completed' ? 'AUTO_PASS' : null),
+    geofenceTier: rawProofVer.geofence_tier || (row.status === 'Completed' ? (computedDistance !== null && computedDistance <= 30 ? 'AUTO_PASS' : 'CALIBRATED') : null),
     needsAdminReview: Boolean(rawProofVer.needs_admin_review),
-    distanceMeters: rawProofVer.distance_meters !== undefined ? rawProofVer.distance_meters : null,
-    workerLatitude: rawProofVer.worker_latitude !== undefined ? parseFloat(rawProofVer.worker_latitude) : (rawProofVer.latitude ? parseFloat(rawProofVer.latitude) : null),
-    workerLongitude: rawProofVer.worker_longitude !== undefined ? parseFloat(rawProofVer.worker_longitude) : (rawProofVer.longitude ? parseFloat(rawProofVer.longitude) : null),
+    distanceMeters: computedDistance !== undefined ? computedDistance : null,
+    workerLatitude: wLat,
+    workerLongitude: wLng,
     workerAccuracy: rawProofVer.worker_accuracy !== undefined ? parseFloat(rawProofVer.worker_accuracy) : (rawProofVer.accuracy ? parseFloat(rawProofVer.accuracy) : null),
-    citizenLatitude: parseFloat(row.latitude) || null,
-    citizenLongitude: parseFloat(row.longitude) || null,
+    citizenLatitude: cLat,
+    citizenLongitude: cLng,
     location: rawProofVer.location || null,
     proofCapturedAt: rawProofVer.proof_captured_at || (row.status === 'Completed' ? row.resolved_at : null),
     proofSubmittedAt: rawProofVer.proof_submitted_at || (row.status === 'Completed' ? row.resolved_at : null),
