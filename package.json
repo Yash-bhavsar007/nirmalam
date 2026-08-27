@@ -14,7 +14,7 @@
     "init-db": "npm --prefix backend run db:init",
     "seed": "npm --prefix backend run db:seed",
     "clean": "npm --prefix backend run db:clean",
-    "build": "vite build",
+    "build": "vite build && node scripts/syncDist.js",
     "lint": "oxlint",
     "preview": "vite preview"
   },

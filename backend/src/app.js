@@ -94,17 +94,19 @@ for (const uDir of candidateUploadDirs) {
   }
 }
 
-// Multi-path static frontend asset serving
+// Multi-path static frontend asset serving (prioritizing fresh compiled dist builds)
 const candidateDirs = [
+  path.resolve(__dirname, "../../dist"),
+  path.resolve(process.cwd(), "dist"),
+  "/app/dist",
+  path.resolve(__dirname, "../dist"),
+  path.resolve(process.cwd(), "backend/dist"),
+  "/app/backend/dist",
   path.resolve(__dirname, "../public"),
   path.resolve(process.cwd(), "backend/public"),
   path.resolve(process.cwd(), "public"),
-  path.resolve(__dirname, "../dist"),
-  path.resolve(process.cwd(), "dist"),
-  path.resolve(process.cwd(), "backend/dist"),
+  path.resolve(__dirname, "../../public"),
   "/app/public",
-  "/app/dist",
-  "/app/backend/dist",
 ];
 
 let frontendDir = null;
