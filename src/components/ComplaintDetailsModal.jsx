@@ -25,6 +25,7 @@ import { useToast } from '../context/ToastContext';
 import ImageWithFallback from './ImageWithFallback';
 import { formatDateTime, formatDate, formatTime } from '../utils/dateUtils';
 import { greenCreditService } from '../services/greenCreditService';
+import { complaintService } from '../services/complaintService';
 import {
   CREDIT_REWARD,
   FRAUD_PENALTY,
@@ -57,6 +58,10 @@ const ComplaintDetailsModal = ({
 
   const [reversalModalOpen, setReversalModalOpen] = useState(false);
   const [reversalReason, setReversalReason] = useState('');
+
+  // Sub-modal for Proof Rejection (GPS Anti-Fraud)
+  const [proofRejectModalOpen, setProofRejectModalOpen] = useState(false);
+  const [proofRejectRemarks, setProofRejectRemarks] = useState('');
 
   if (!complaint) return null;
 
@@ -148,6 +153,50 @@ const ComplaintDetailsModal = ({
       onClose();
     } catch (err) {
       showToast(err.message || 'Failed to process reversal', 'error');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  // Handle Admin Proof Approval
+  const handleApproveProof = async () => {
+    setProcessing(true);
+    try {
+      await complaintService.updateStatus(
+        complaint.id,
+        'Completed',
+        'Cleaning proof approved by Municipal Administrator',
+        null,
+        { action: 'approve_proof' }
+      );
+      showToast(`Cleaning proof for ${complaint.id} approved and task marked Completed!`, 'success');
+      if (onUpdate) onUpdate();
+      onClose();
+    } catch (err) {
+      showToast(err.message || 'Failed to approve cleaning proof', 'error');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  // Handle Admin Proof Rejection
+  const handleRejectProofSubmit = async (e) => {
+    e.preventDefault();
+    setProcessing(true);
+    try {
+      await complaintService.updateStatus(
+        complaint.id,
+        'In Progress',
+        proofRejectRemarks || 'Cleaning proof rejected by Administrator. Location or evidence verification failed.',
+        null,
+        { action: 'reject_proof' }
+      );
+      showToast(`Proof rejected. Task returned to worker for recapture.`, 'warning');
+      setProofRejectModalOpen(false);
+      if (onUpdate) onUpdate();
+      onClose();
+    } catch (err) {
+      showToast(err.message || 'Failed to reject cleaning proof', 'error');
     } finally {
       setProcessing(false);
     }
@@ -288,6 +337,179 @@ const ComplaintDetailsModal = ({
               </div>
             </div>
           </div>
+
+          {/* GPS ANTI-FRAUD & LIVE CLEANING PROOF VERIFICATION PANEL */}
+          {(complaint.proofUrl || complaint.proofImage || complaint.proof_image || complaint.proofVerification) && (
+            <div className="p-3.5 sm:p-5 bg-linear-to-br from-slate-50 to-emerald-50/40 rounded-2xl border border-emerald-200/90 shadow-2xs space-y-3.5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-bold text-base shadow-xs shrink-0">
+                    <ShieldCheck className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider font-heading flex items-center gap-1.5">
+                      <span>GPS Anti-Fraud & Location Verification</span>
+                    </h4>
+                    <p className="text-[11px] text-slate-600 font-medium">
+                      Haversine Distance & Real-Time Device Sensor Calibration
+                    </p>
+                  </div>
+                </div>
+
+                {/* Geofence Status Badge */}
+                {complaint.proofVerification?.distanceMeters !== null && complaint.proofVerification?.distanceMeters !== undefined && (
+                  <div className="self-start sm:self-auto">
+                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-extrabold shadow-2xs ${
+                      complaint.proofVerification.distanceMeters <= 30
+                        ? 'bg-emerald-600 text-white'
+                        : complaint.proofVerification.distanceMeters <= 75
+                        ? 'bg-amber-500 text-white'
+                        : 'bg-rose-600 text-white'
+                    }`}>
+                      {complaint.proofVerification.distanceMeters <= 30 && `✓ Auto-Verified (${Math.round(complaint.proofVerification.distanceMeters)}m ≤ 30m)`}
+                      {complaint.proofVerification.distanceMeters > 30 && complaint.proofVerification.distanceMeters <= 75 && `⚠️ Borderline (${Math.round(complaint.proofVerification.distanceMeters)}m) — Review Needed`}
+                      {complaint.proofVerification.distanceMeters > 75 && `❌ Out of Bounds (${Math.round(complaint.proofVerification.distanceMeters)}m)`}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Metrics Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {/* 1. Distance Metric */}
+                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Calculated Distance
+                  </span>
+                  <p className="text-sm font-extrabold text-slate-900 mt-0.5 font-mono">
+                    {complaint.proofVerification?.distanceMeters !== null && complaint.proofVerification?.distanceMeters !== undefined
+                      ? `${Math.round(complaint.proofVerification.distanceMeters * 10) / 10} meters`
+                      : 'Calibrated at Site'}
+                  </p>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">
+                    Haversine geodesic delta
+                  </span>
+                </div>
+
+                {/* 2. GPS Accuracy */}
+                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    GPS Device Accuracy
+                  </span>
+                  <p className="text-sm font-extrabold text-slate-900 mt-0.5 font-mono">
+                    ±{complaint.proofVerification?.workerAccuracy ? Math.round(complaint.proofVerification.workerAccuracy) : 15}m
+                  </p>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">
+                    {complaint.proofVerification?.workerAccuracy && complaint.proofVerification.workerAccuracy > 100 ? 'Low GPS Confidence' : 'High Accuracy Fix'}
+                  </span>
+                </div>
+
+                {/* 3. Verification State */}
+                <div className="bg-white p-3 rounded-xl border border-emerald-200/80 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Anti-Fraud Status
+                  </span>
+                  <p className="text-sm font-extrabold text-emerald-800 mt-0.5 font-mono uppercase truncate">
+                    {complaint.proofVerification?.status || (complaint.status === 'Completed' ? 'AUTO_VERIFIED' : 'PENDING')}
+                  </p>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">
+                    Live Device Camera Proof
+                  </span>
+                </div>
+              </div>
+
+              {/* Dual Coordinates Breakdown & Map Comparison */}
+              <div className="bg-white p-3.5 rounded-xl border border-emerald-200 text-xs space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2 rounded-lg bg-slate-50 border border-slate-200/80 space-y-0.5">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+                      📍 Citizen Reported Spot
+                    </span>
+                    <p className="font-semibold text-slate-800 truncate">
+                      {complaint.location || complaint.address || 'Incident Location'}
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-500">
+                      GPS: {complaint.latitude?.toFixed(6)}, {complaint.longitude?.toFixed(6)}
+                    </p>
+                  </div>
+
+                  <div className="p-2 rounded-lg bg-emerald-50/60 border border-emerald-200 space-y-0.5">
+                    <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">
+                      📸 Worker Capture Spot
+                    </span>
+                    <p className="font-semibold text-slate-800 truncate">
+                      {complaint.proofVerification?.location || 'Live Camera Capture Point'}
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-500">
+                      GPS: {complaint.proofVerification?.workerLatitude ? `${complaint.proofVerification.workerLatitude.toFixed(6)}, ${complaint.proofVerification.workerLongitude.toFixed(6)}` : 'Recorded with live proof'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Direct Google Maps Comparison Directions Link */}
+                {complaint.latitude && complaint.longitude && complaint.proofVerification?.workerLatitude && complaint.proofVerification?.workerLongitude && (
+                  <div className="pt-1 flex justify-end">
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&origin=${complaint.latitude},${complaint.longitude}&destination=${complaint.proofVerification.workerLatitude},${complaint.proofVerification.workerLongitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    >
+                      <Navigation className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Compare Spots & Route on Google Maps</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+
+                {complaint.proofVerification?.reviewReason && (
+                  <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+                    <span className="font-bold block uppercase text-[9px] text-amber-800 tracking-wider">Evaluation Audit Note:</span>
+                    <p className="font-medium mt-0.5">{complaint.proofVerification.reviewReason}</p>
+                  </div>
+                )}
+              </div>
+
+              {/* ADMIN ACTION CONTROLS FOR BORDERLINE SUBMISSIONS */}
+              {isAdmin && (complaint.proofVerification?.needsAdminReview || complaint.proofVerification?.status === 'UNDER_REVIEW' || complaint.status === 'Under Review') && (
+                <div className="p-3.5 bg-amber-50/90 rounded-xl border border-amber-300/80 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                    <div>
+                      <h5 className="text-xs font-bold text-amber-950">Administrative Verification Required</h5>
+                      <p className="text-[11px] text-amber-800">
+                        Cleaning proof was captured at a borderline distance. Review the before/after photos and confirm completion.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    {/* Approve Proof */}
+                    <button
+                      type="button"
+                      onClick={handleApproveProof}
+                      disabled={processing}
+                      className="w-full bg-[#168A45] hover:bg-[#127339] text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Approve Proof & Mark Completed</span>
+                    </button>
+
+                    {/* Reject Proof */}
+                    <button
+                      type="button"
+                      onClick={() => setProofRejectModalOpen(true)}
+                      disabled={processing}
+                      className="w-full bg-rose-600 hover:bg-rose-700 text-white p-2.5 rounded-xl font-bold text-xs transition-all shadow-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      <span>Reject Proof & Request Recapture</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Location & Details Card */}
           <div className="p-3.5 sm:p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 space-y-2.5 text-xs text-slate-700">
@@ -706,6 +928,58 @@ const ComplaintDetailsModal = ({
                 className="px-4 py-1.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs"
               >
                 {t('admin.reverseDecision', 'Confirm Reversal (-20 Credits)')}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* SUB-MODAL 4: PROOF REJECTION DIALOG */}
+      {proofRejectModalOpen && (
+        <Modal
+          isOpen={proofRejectModalOpen}
+          onClose={() => setProofRejectModalOpen(false)}
+          title="Reject Cleaning Proof & Request Recapture"
+          maxWidth="max-w-md"
+        >
+          <form onSubmit={handleRejectProofSubmit} className="space-y-4">
+            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs space-y-1">
+              <p className="font-bold">
+                Reject cleaning proof for complaint {complaint.id}?
+              </p>
+              <p className="text-[11px] text-rose-700">
+                The task will be reset to In Progress. The assigned sanitation worker will be notified to return to the location and capture new live proof.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Rejection Reason / Guidance for Worker
+              </label>
+              <textarea
+                value={proofRejectRemarks}
+                onChange={(e) => setProofRejectRemarks(e.target.value)}
+                placeholder="E.g., Photo was captured too far from the waste spot, or after-cleaning evidence is unclear..."
+                rows={3}
+                required
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs text-slate-800 resize-none focus:outline-hidden focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setProofRejectModalOpen(false)}
+                className="px-3.5 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={processing}
+                className="px-4 py-1.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs"
+              >
+                Confirm Rejection & Notify Worker
               </button>
             </div>
           </form>

@@ -6,6 +6,11 @@ import {
   sendTaskAssignmentWhatsAppNotification,
   shouldDispatchTaskWhatsApp
 } from '../services/whatsappService.js';
+import {
+  evaluateProofGeofence,
+  calculateHaversineDistanceMeters,
+  GEOFENCE_CONFIG
+} from '../utils/geoDistance.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -94,9 +99,30 @@ export const formatComplaint = (row, timeline = []) => {
     raw: mlData
   };
 
-  const proofVerification = mlData?.proof_verification || null;
-  const proofCapturedAt = proofVerification?.proof_captured_at || (row.status === 'Completed' ? row.resolved_at : null);
-  const proofSubmittedAt = proofVerification?.proof_submitted_at || (row.status === 'Completed' ? row.resolved_at : null);
+  const rawProofVer = mlData?.proof_verification || null;
+  const proofVerification = rawProofVer ? {
+    status: rawProofVer.status || (row.status === 'Completed' ? 'AUTO_VERIFIED' : null),
+    geofenceTier: rawProofVer.geofence_tier || (row.status === 'Completed' ? 'AUTO_PASS' : null),
+    needsAdminReview: Boolean(rawProofVer.needs_admin_review),
+    distanceMeters: rawProofVer.distance_meters !== undefined ? rawProofVer.distance_meters : null,
+    workerLatitude: rawProofVer.worker_latitude !== undefined ? parseFloat(rawProofVer.worker_latitude) : (rawProofVer.latitude ? parseFloat(rawProofVer.latitude) : null),
+    workerLongitude: rawProofVer.worker_longitude !== undefined ? parseFloat(rawProofVer.worker_longitude) : (rawProofVer.longitude ? parseFloat(rawProofVer.longitude) : null),
+    workerAccuracy: rawProofVer.worker_accuracy !== undefined ? parseFloat(rawProofVer.worker_accuracy) : (rawProofVer.accuracy ? parseFloat(rawProofVer.accuracy) : null),
+    citizenLatitude: parseFloat(row.latitude) || null,
+    citizenLongitude: parseFloat(row.longitude) || null,
+    location: rawProofVer.location || null,
+    proofCapturedAt: rawProofVer.proof_captured_at || (row.status === 'Completed' ? row.resolved_at : null),
+    proofSubmittedAt: rawProofVer.proof_submitted_at || (row.status === 'Completed' ? row.resolved_at : null),
+    submittedBy: rawProofVer.submitted_by || row.driver_name || 'Sanitation Worker',
+    reviewReason: rawProofVer.review_reason || null,
+    rejectionReason: rawProofVer.rejection_reason || null,
+    reviewedBy: rawProofVer.reviewed_by || null,
+    reviewedAt: rawProofVer.reviewed_at || null,
+    isLiveCapture: Boolean(rawProofVer.is_live_capture)
+  } : null;
+
+  const proofCapturedAt = proofVerification?.proofCapturedAt || (row.status === 'Completed' ? row.resolved_at : null);
+  const proofSubmittedAt = proofVerification?.proofSubmittedAt || (row.status === 'Completed' ? row.resolved_at : null);
 
   return {
     id: row.complaint_number || `#CM${row.id}`,
@@ -645,8 +671,9 @@ export const updateComplaintStatus = async (req, res, next) => {
     const cleanId = (id || '').trim();
     const withHash = cleanId.startsWith('#') ? cleanId : `#${cleanId}`;
     const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
-    const { status, remarks, proofUrl } = req.body;
+    const { status, remarks, proofUrl, action } = req.body;
     const updaterId = req.user ? req.user.id : null;
+    const isAdmin = req.user && req.user.role === 'admin';
 
     let proofImage = proofUrl || req.body.proof || null;
     if (req.file) {
@@ -667,11 +694,13 @@ export const updateComplaintStatus = async (req, res, next) => {
     }
 
     const complaintRes = await query(`
-      SELECT id, complaint_number, citizen_id, assigned_driver_id, status FROM complaints 
-      WHERE complaint_number ILIKE $1 
-         OR complaint_number ILIKE $2 
-         OR complaint_number ILIKE $3 
-         OR CAST(id AS TEXT) = $1
+      SELECT c.*, u.name AS citizen_name, u.phone AS citizen_phone 
+      FROM complaints c
+      LEFT JOIN users u ON c.citizen_id = u.id
+      WHERE c.complaint_number ILIKE $1 
+         OR c.complaint_number ILIKE $2 
+         OR c.complaint_number ILIKE $3 
+         OR CAST(c.id AS TEXT) = $1
     `, [cleanId, withHash, withoutHash]);
 
     if (complaintRes.rows.length === 0) {
@@ -682,8 +711,19 @@ export const updateComplaintStatus = async (req, res, next) => {
 
     // Normalize mapped status
     let dbStatus = status;
-    if (status === 'Resolved' || status === 'Waste Collected' || status === 'Completed') {
+    const isCompletionAttempt = (
+      status === 'Resolved' ||
+      status === 'Waste Collected' ||
+      status === 'Completed' ||
+      action === 'complete'
+    );
+    const isAdminApproval = isAdmin && (action === 'approve_proof' || status === 'Approve Proof');
+    const isAdminRejection = isAdmin && (action === 'reject_proof' || status === 'Reject Proof');
+
+    if (isCompletionAttempt || isAdminApproval) {
       dbStatus = 'Completed';
+    } else if (isAdminRejection) {
+      dbStatus = 'In Progress';
     } else if (status === 'On the Way' || status === 'On The Way' || status === 'Accepted' || status === 'In Progress') {
       dbStatus = 'In Progress';
     }
@@ -707,26 +747,7 @@ export const updateComplaintStatus = async (req, res, next) => {
       }
     }
 
-    // 2. Duplicate completion & proof verification
-    if (dbStatus === 'Completed') {
-      if (complaint.status === 'Completed' || complaint.status === 'Resolved') {
-        return sendError(res, `Task ${complaint.complaint_number} has already been completed and verified.`, 409);
-      }
-      if (!proofImage) {
-        return sendError(res, 'Live camera proof photo is mandatory to complete this task.', 400);
-      }
-      const latVal = parseFloat(req.body.latitude);
-      const lngVal = parseFloat(req.body.longitude);
-      if (isNaN(latVal) || isNaN(lngVal) || latVal === 0 || lngVal === 0) {
-        return sendError(res, 'Real-time GPS location coordinates are mandatory when submitting cleaning proof.', 400);
-      }
-    }
-
-    // 3. Authoritative server UTC timestamp
-    const serverTimestamp = new Date().toISOString();
-    const resolvedAt = (dbStatus === 'Completed') ? serverTimestamp : null;
-
-    // 4. Update proof verification metadata in ml_data
+    // 2. Parse existing ML & verification metadata
     let existingMl = complaint.ml_data;
     if (typeof existingMl === 'string') {
       try { existingMl = JSON.parse(existingMl); } catch { existingMl = {}; }
@@ -734,21 +755,241 @@ export const updateComplaintStatus = async (req, res, next) => {
       existingMl = {};
     }
 
-    if (dbStatus === 'Completed') {
-      const latVal = parseFloat(req.body.latitude);
-      const lngVal = parseFloat(req.body.longitude);
+    const serverTimestamp = new Date().toISOString();
+
+    // =========================================================================
+    // 3. ADMIN REVIEW WORKFLOW (Approve or Reject Borderline Cleaning Proof)
+    // =========================================================================
+    if (isAdminApproval) {
       existingMl.proof_verification = {
+        ...(existingMl.proof_verification || {}),
+        status: 'ADMIN_APPROVED',
+        needs_admin_review: false,
+        reviewed_by: req.user?.name || 'Administrator',
+        reviewed_at: serverTimestamp,
+        review_decision: 'APPROVED',
+        admin_remarks: remarks || 'Verified and approved by Municipal Administrator'
+      };
+
+      await query(`
+        UPDATE complaints 
+        SET status = 'Completed', 
+            remarks = COALESCE($1, remarks),
+            resolved_at = $2,
+            ml_data = $3,
+            updated_at = NOW()
+        WHERE id = $4
+      `, [remarks || 'Cleaning proof approved by Administrator', serverTimestamp, JSON.stringify(existingMl), complaint.id]);
+
+      await query(`
+        INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+        VALUES ($1, 'Completed', $2, $3)
+      `, [complaint.id, remarks || 'Cleaning proof verified & completed by Admin', updaterId]);
+
+      await query(`
+        UPDATE driver_tasks 
+        SET task_status = 'Completed', 
+            completed_at = $1, 
+            remarks = COALESCE($2, remarks)
+        WHERE complaint_id = $3
+      `, [serverTimestamp, remarks, complaint.id]);
+
+      if (complaint.assigned_driver_id) {
+        await query(`
+          UPDATE drivers 
+          SET completed_tasks = completed_tasks + 1,
+              active_tasks = GREATEST(0, active_tasks - 1),
+              updated_at = NOW()
+          WHERE id = $1 OR user_id = $1
+        `, [complaint.assigned_driver_id]);
+      }
+
+      if (complaint.citizen_id) {
+        await query(`
+          INSERT INTO notifications (user_id, title, message, type)
+          VALUES ($1, 'Complaint Resolved', $2, 'status_updated')
+        `, [complaint.citizen_id, `Your complaint ${complaint.complaint_number} has been verified and marked Completed.`]);
+      }
+
+      return getComplaintById(req, res, next);
+    }
+
+    if (isAdminRejection) {
+      const rejectReason = remarks || 'Cleaning proof rejected by Administrator. Location or photo verification failed.';
+
+      existingMl.proof_verification = {
+        ...(existingMl.proof_verification || {}),
+        status: 'ADMIN_REJECTED',
+        needs_admin_review: false,
+        reviewed_by: req.user?.name || 'Administrator',
+        reviewed_at: serverTimestamp,
+        review_decision: 'REJECTED',
+        rejection_reason: rejectReason
+      };
+
+      // Reset complaint to In Progress and clear proof image so worker can retake
+      await query(`
+        UPDATE complaints 
+        SET status = 'In Progress', 
+            remarks = $1,
+            proof_image = NULL,
+            ml_data = $2,
+            updated_at = NOW()
+        WHERE id = $3
+      `, [rejectReason, JSON.stringify(existingMl), complaint.id]);
+
+      await query(`
+        INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+        VALUES ($1, 'Proof Rejected', $2, $3)
+      `, [complaint.id, rejectReason, updaterId]);
+
+      // Notify worker of rejection
+      if (complaint.assigned_driver_id) {
+        const dRes = await query('SELECT user_id FROM drivers WHERE id = $1', [complaint.assigned_driver_id]);
+        const wUserId = dRes.rows[0]?.user_id;
+        if (wUserId) {
+          await query(`
+            INSERT INTO notifications (user_id, sender_id, title, message, type, priority, action_url)
+            VALUES ($1, $2, 'Cleaning Proof Rejected - Recapture Required', $3, 'proof_rejected', 'High', '/worker/tasks')
+          `, [wUserId, updaterId, `Proof for task ${complaint.complaint_number} was rejected: ${rejectReason}. Please return to the site and recapture live camera proof.`]);
+        }
+      }
+
+      return getComplaintById(req, res, next);
+    }
+
+    // =========================================================================
+    // 4. WORKER TASK COMPLETION WITH GPS ANTI-FRAUD GEOFENCE VERIFICATION
+    // =========================================================================
+    let isBorderlineReview = false;
+    let geofenceSummary = null;
+
+    if (isCompletionAttempt) {
+      if (complaint.status === 'Completed' || complaint.status === 'Resolved') {
+        return sendError(res, `Task ${complaint.complaint_number} has already been completed and verified.`, 409);
+      }
+      if (!proofImage) {
+        return sendError(res, 'Live camera proof photo is mandatory to complete this task.', 400);
+      }
+
+      const workerLat = parseFloat(req.body.latitude);
+      const workerLng = parseFloat(req.body.longitude);
+      const workerAccuracy = parseFloat(req.body.accuracy) || 15.0;
+      const citizenLat = parseFloat(complaint.latitude);
+      const citizenLng = parseFloat(complaint.longitude);
+
+      if (isNaN(workerLat) || isNaN(workerLng) || workerLat === 0 || workerLng === 0) {
+        return sendError(res, 'Real-time GPS location coordinates are mandatory when submitting cleaning proof.', 400);
+      }
+
+      // Geofence Distance & Accuracy Evaluation
+      const geofence = evaluateProofGeofence({
+        citizenLat,
+        citizenLng,
+        workerLat,
+        workerLng,
+        workerAccuracy
+      });
+
+      geofenceSummary = geofence;
+
+      // 4A. Automatic Rejection: Location > 75m out-of-bounds
+      if (geofence.tier === 'OUT_OF_BOUNDS') {
+        return res.status(422).json({
+          success: false,
+          code: 'GPS_OUT_OF_BOUNDS',
+          message: geofence.reason,
+          distanceMeters: geofence.distanceMeters,
+          maxAllowedMeters: GEOFENCE_CONFIG.ADMIN_REVIEW_MAX_METERS,
+          workerCoordinates: { latitude: workerLat, longitude: workerLng, accuracy: workerAccuracy },
+          citizenCoordinates: { latitude: citizenLat, longitude: citizenLng }
+        });
+      }
+
+      // 4B. Borderline Geofence (30m - 75m) OR Excessively Poor GPS Accuracy (> 100m) -> Admin Review
+      if (geofence.needsAdminReview || geofence.tier === 'BORDERLINE') {
+        isBorderlineReview = true;
+        dbStatus = 'In Progress'; // Keep in progress until verified by Admin
+
+        existingMl.proof_verification = {
+          status: 'UNDER_REVIEW',
+          geofence_tier: 'BORDERLINE',
+          needs_admin_review: true,
+          distance_meters: geofence.distanceMeters,
+          worker_latitude: workerLat,
+          worker_longitude: workerLng,
+          worker_accuracy: workerAccuracy,
+          citizen_latitude: citizenLat,
+          citizen_longitude: citizenLng,
+          proof_captured_at: req.body.capturedAt || req.body.proofCapturedAt || serverTimestamp,
+          proof_submitted_at: serverTimestamp,
+          submitted_by: req.user?.name || 'Sanitation Worker',
+          submitter_role: req.user?.role || 'sanitation_worker',
+          submitter_id: updaterId,
+          is_live_capture: true,
+          location: req.body.location || (complaint.address || complaint.location) || null,
+          review_reason: geofence.reason
+        };
+
+        // Save proof image and verification metadata
+        await query(`
+          UPDATE complaints 
+          SET remarks = COALESCE($1, remarks),
+              proof_image = COALESCE($2, proof_image),
+              ml_data = $3,
+              updated_at = NOW()
+          WHERE id = $4
+        `, [remarks || `Proof submitted (${Math.round(geofence.distanceMeters || 0)}m from spot) - Pending Admin Verification`, proofImage, JSON.stringify(existingMl), complaint.id]);
+
+        await query(`
+          INSERT INTO complaint_status_history (complaint_id, status, remarks, updated_by)
+          VALUES ($1, 'Proof Awaiting Review', $2, $3)
+        `, [complaint.id, `Cleaning proof submitted (${Math.round(geofence.distanceMeters || 0)}m from site) - Pending Municipal Admin Verification`, updaterId]);
+
+        // Notify Admins of borderline proof
+        const adminRes = await query("SELECT id FROM users WHERE role = 'admin' LIMIT 5");
+        for (const adm of adminRes.rows) {
+          await query(`
+            INSERT INTO notifications (user_id, sender_id, title, message, type, priority, action_url)
+            VALUES ($1, $2, 'Cleaning Proof Review Required', $3, 'proof_review', 'High', '/admin/complaints')
+          `, [adm.id, updaterId, `Task ${complaint.complaint_number} proof is borderline (${Math.round(geofence.distanceMeters || 0)}m from spot). Admin verification required.`]);
+        }
+
+        return sendSuccess(res, {
+          complaintId: complaint.complaint_number,
+          status: 'Under Review',
+          needsAdminReview: true,
+          distanceMeters: geofence.distanceMeters,
+          message: geofence.reason
+        }, geofence.reason);
+      }
+
+      // 4C. Automatic Pass (≤ 30m with valid accuracy)
+      existingMl.proof_verification = {
+        status: 'AUTO_VERIFIED',
+        geofence_tier: 'AUTO_PASS',
+        needs_admin_review: false,
+        distance_meters: geofence.distanceMeters,
+        worker_latitude: workerLat,
+        worker_longitude: workerLng,
+        worker_accuracy: workerAccuracy,
+        citizen_latitude: citizenLat,
+        citizen_longitude: citizenLng,
         proof_captured_at: req.body.capturedAt || req.body.proofCapturedAt || serverTimestamp,
         proof_submitted_at: serverTimestamp,
         submitted_by: req.user?.name || 'Sanitation Worker',
         submitter_role: req.user?.role || 'sanitation_worker',
         submitter_id: updaterId,
         is_live_capture: true,
-        latitude: !isNaN(latVal) ? latVal : null,
-        longitude: !isNaN(lngVal) ? lngVal : null,
-        location: req.body.location || (complaint.address || complaint.location) || null
+        location: req.body.location || (complaint.address || complaint.location) || null,
+        review_reason: geofence.reason
       };
     }
+
+    // =========================================================================
+    // 5. STANDARD DATABASE STATUS UPDATE (For Auto-Pass & General Status Changes)
+    // =========================================================================
+    const resolvedAt = (dbStatus === 'Completed') ? serverTimestamp : null;
 
     // Update complaint in database
     await query(`
@@ -798,7 +1039,7 @@ export const updateComplaintStatus = async (req, res, next) => {
       `, [complaint.citizen_id, `Your complaint ${complaint.complaint_number} status is now: ${status}.`]);
     }
 
-    // If complaint resolved/completed, forward collection event to Hotspot Predictor
+    // Forward collection event to Hotspot Predictor
     if (dbStatus === 'Completed') {
       query('SELECT latitude, longitude FROM complaints WHERE id = $1', [complaint.id])
         .then(locRes => {

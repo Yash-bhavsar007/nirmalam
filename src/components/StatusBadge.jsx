@@ -16,6 +16,15 @@ const StatusBadge = ({ status }) => {
           wrapper: 'bg-purple-50 text-purple-800 border-purple-200/80 font-medium',
           dot: 'bg-purple-500'
         };
+      case 'under review':
+      case 'admin review':
+      case 'proof review':
+      case 'proof awaiting review':
+      case 'review required':
+        return {
+          wrapper: 'bg-amber-100/90 text-amber-900 border-amber-300 font-bold',
+          dot: 'bg-amber-600'
+        };
       case 'in progress':
       case 'assigned':
       case 'accepted':

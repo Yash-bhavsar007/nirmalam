@@ -284,7 +284,7 @@ const WorkerDashboard = () => {
 
     setUpdating(true);
     try {
-      await complaintService.updateStatus(
+      const res = await complaintService.updateStatus(
         statusUpdateTarget.id,
         newStatus,
         remarks || `Status updated by ${user?.name || 'Worker'}`,
@@ -294,11 +294,17 @@ const WorkerDashboard = () => {
           isLiveCapture: true,
           latitude: proofGps?.latitude || null,
           longitude: proofGps?.longitude || null,
+          accuracy: proofGps?.accuracy || null,
           location: proofLocation || null
         }
       );
 
-      showToast(`Task ${statusUpdateTarget.id} updated!`, 'success');
+      if (res?.needsAdminReview || res?.data?.needsAdminReview) {
+        showToast(`📍 Cleaning proof submitted for Municipal Admin verification (Distance: ~${Math.round(res?.distanceMeters || res?.data?.distanceMeters || 0)}m).`, 'info');
+      } else {
+        showToast(`Task ${statusUpdateTarget.id} updated!`, 'success');
+      }
+
       setStatusUpdateTarget(null);
       setRemarks('');
       setProofPreview('');

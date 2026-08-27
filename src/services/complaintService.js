@@ -105,8 +105,11 @@ export const complaintService = {
       formData.append('proof', proof, proof.name || 'proof-image.jpg');
       if (metadata.capturedAt) formData.append('capturedAt', metadata.capturedAt);
       if (metadata.isLiveCapture) formData.append('isLiveCapture', 'true');
-      if (metadata.latitude) formData.append('latitude', String(metadata.latitude));
-      if (metadata.longitude) formData.append('longitude', String(metadata.longitude));
+      if (metadata.latitude !== undefined && metadata.latitude !== null) formData.append('latitude', String(metadata.latitude));
+      if (metadata.longitude !== undefined && metadata.longitude !== null) formData.append('longitude', String(metadata.longitude));
+      if (metadata.accuracy !== undefined && metadata.accuracy !== null) formData.append('accuracy', String(metadata.accuracy));
+      if (metadata.location) formData.append('location', metadata.location);
+      if (metadata.action) formData.append('action', metadata.action);
       return await apiClient.put(`/complaints/${encodeURIComponent(cleanId)}/status`, formData, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
@@ -119,7 +122,10 @@ export const complaintService = {
       capturedAt: metadata.capturedAt,
       isLiveCapture: metadata.isLiveCapture,
       latitude: metadata.latitude,
-      longitude: metadata.longitude
+      longitude: metadata.longitude,
+      accuracy: metadata.accuracy,
+      location: metadata.location,
+      action: metadata.action
     };
 
     return await apiClient.put(`/complaints/${encodeURIComponent(cleanId)}/status`, payload);

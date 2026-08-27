@@ -110,7 +110,7 @@ const MyTasks = () => {
 
     setSaving(true);
     try {
-      await complaintService.updateStatus(
+      const res = await complaintService.updateStatus(
         updateTarget.id,
         status,
         remarks || `Updated by sanitation worker ${user?.name || 'Worker'}`,
@@ -120,10 +120,17 @@ const MyTasks = () => {
           isLiveCapture: true,
           latitude: proofGps?.latitude || null,
           longitude: proofGps?.longitude || null,
+          accuracy: proofGps?.accuracy || null,
           location: proofLocation || null
         }
       );
-      showToast(`Complaint ${updateTarget.id} updated to ${status}!`, 'success');
+
+      if (res?.needsAdminReview || res?.data?.needsAdminReview) {
+        showToast(`📍 Cleaning proof submitted for Municipal Admin verification (Distance: ~${Math.round(res?.distanceMeters || res?.data?.distanceMeters || 0)}m).`, 'info');
+      } else {
+        showToast(`Complaint ${updateTarget.id} updated to ${status}!`, 'success');
+      }
+
       setUpdateTarget(null);
       setRemarks('');
       setProofPreview('');
@@ -133,7 +140,8 @@ const MyTasks = () => {
       setProofGps(null);
       await fetchTasks();
     } catch (err) {
-      showToast(err.message || 'Failed to update status', 'error');
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to update status';
+      showToast(errorMsg, 'error');
     } finally {
       setSaving(false);
     }
