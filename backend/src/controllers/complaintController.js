@@ -2,6 +2,10 @@ import { query } from '../config/database.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import MLService from '../services/mlService.js';
 import { hotspotService } from '../services/hotspotService.js';
+import {
+  sendTaskAssignmentWhatsAppNotification,
+  shouldDispatchTaskWhatsApp
+} from '../services/whatsappService.js';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
@@ -832,13 +836,15 @@ export const assignDriver = async (req, res, next) => {
       return sendError(res, 'Sanitation Worker ID is required for assignment', 400);
     }
 
-    // Find complaint
+    // Find complaint with citizen details
     const complaintRes = await query(`
-      SELECT id, complaint_number, citizen_id FROM complaints 
-      WHERE complaint_number ILIKE $1 
-         OR complaint_number ILIKE $2 
-         OR complaint_number ILIKE $3 
-         OR CAST(id AS TEXT) = $1
+      SELECT c.*, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email
+      FROM complaints c
+      LEFT JOIN users u ON c.citizen_id = u.id
+      WHERE c.complaint_number ILIKE $1 
+         OR c.complaint_number ILIKE $2 
+         OR c.complaint_number ILIKE $3 
+         OR CAST(c.id AS TEXT) = $1
     `, [cleanId, withHash, withoutHash]);
 
     if (complaintRes.rows.length === 0) {
@@ -846,9 +852,9 @@ export const assignDriver = async (req, res, next) => {
     }
     const complaint = complaintRes.rows[0];
 
-    // Find sanitation worker
+    // Find sanitation worker with phone
     const driverRes = await query(`
-      SELECT d.*, u.name AS driver_name, u.id AS driver_user_id
+      SELECT d.*, u.name AS driver_name, u.phone AS driver_phone, u.id AS driver_user_id
       FROM drivers d
       LEFT JOIN users u ON d.user_id = u.id
       WHERE d.driver_code ILIKE $1 
@@ -860,6 +866,9 @@ export const assignDriver = async (req, res, next) => {
       return sendError(res, 'Sanitation Worker not found', 404);
     }
     const driver = driverRes.rows[0];
+
+    // Check if worker was already assigned to prevent duplicate notifications
+    const wasAlreadyAssigned = complaint.assigned_driver_id === driver.id && complaint.status === 'In Progress';
 
     // Update complaint
     await query(`
@@ -895,7 +904,7 @@ export const assignDriver = async (req, res, next) => {
       WHERE id = $1
     `, [driver.id]);
 
-    // Notifications
+    // In-app Notifications
     if (complaint.citizen_id) {
       await query(`
         INSERT INTO notifications (user_id, title, message, type)
@@ -908,6 +917,30 @@ export const assignDriver = async (req, res, next) => {
         INSERT INTO notifications (user_id, title, message, type)
         VALUES ($1, 'New Cleaning Task Assigned', $2, 'task_assigned')
       `, [driver.driver_user_id, `You have been assigned new cleaning task ${complaint.complaint_number}.`]);
+    }
+
+    // Automatic WhatsApp Notification to Worker
+    if (!wasAlreadyAssigned && driver.driver_phone && shouldDispatchTaskWhatsApp(complaint.id, driver.id)) {
+      try {
+        await sendTaskAssignmentWhatsAppNotification(driver.driver_phone, {
+          complaintNumber: complaint.complaint_number || `#CM${complaint.id}`,
+          category: complaint.category,
+          wasteType: complaint.category,
+          description: complaint.description,
+          priority: complaint.priority,
+          location: complaint.address,
+          address: complaint.address,
+          latitude: complaint.latitude,
+          longitude: complaint.longitude,
+          citizenName: complaint.citizen_name || 'Citizen',
+          citizenPhone: complaint.citizen_phone || 'N/A',
+          workerName: driver.driver_name
+        });
+        console.log(`[WhatsApp Task Dispatch] Successfully notified worker ${driver.driver_name} (${driver.driver_phone}) for task ${complaint.complaint_number}`);
+      } catch (waErr) {
+        console.error(`[WhatsApp Task Dispatch Failed] Error sending WhatsApp notification to worker for ${complaint.complaint_number}:`, waErr.message);
+        // Error logged without rolling back database task assignment
+      }
     }
 
     req.params.id = complaint.complaint_number;
@@ -989,9 +1022,9 @@ export const batchAssignWorker = async (req, res, next) => {
       return sendError(res, 'Sanitation Worker ID is required for batch assignment', 400);
     }
 
-    // Find worker
+    // Find worker with phone
     const driverRes = await query(`
-      SELECT d.*, u.name AS driver_name, u.id AS driver_user_id
+      SELECT d.*, u.name AS driver_name, u.phone AS driver_phone, u.id AS driver_user_id
       FROM drivers d
       LEFT JOIN users u ON d.user_id = u.id
       WHERE d.driver_code ILIKE $1 
@@ -1012,15 +1045,18 @@ export const batchAssignWorker = async (req, res, next) => {
       const withoutHash = cleanId.startsWith('#') ? cleanId.substring(1) : cleanId;
 
       const compRes = await query(`
-        SELECT id, complaint_number, citizen_id FROM complaints 
-        WHERE complaint_number ILIKE $1 
-           OR complaint_number ILIKE $2 
-           OR complaint_number ILIKE $3 
-           OR CAST(id AS TEXT) = $1
+        SELECT c.*, u.name AS citizen_name, u.phone AS citizen_phone, u.email AS citizen_email
+        FROM complaints c
+        LEFT JOIN users u ON c.citizen_id = u.id
+        WHERE c.complaint_number ILIKE $1 
+           OR c.complaint_number ILIKE $2 
+           OR c.complaint_number ILIKE $3 
+           OR CAST(c.id AS TEXT) = $1
       `, [cleanId, withHash, withoutHash]);
 
       if (compRes.rows.length > 0) {
         const complaint = compRes.rows[0];
+        const wasAlreadyAssigned = complaint.assigned_driver_id === driver.id && complaint.status === 'In Progress';
 
         // Update complaint
         await query(`
@@ -1045,6 +1081,29 @@ export const batchAssignWorker = async (req, res, next) => {
         `, [complaint.id, driver.id, adminId, 'Assigned by Municipal Admin for cleaning']);
 
         assignedCount++;
+
+        // Automatic WhatsApp Notification to Worker for this task
+        if (!wasAlreadyAssigned && driver.driver_phone && shouldDispatchTaskWhatsApp(complaint.id, driver.id)) {
+          try {
+            await sendTaskAssignmentWhatsAppNotification(driver.driver_phone, {
+              complaintNumber: complaint.complaint_number || `#CM${complaint.id}`,
+              category: complaint.category,
+              wasteType: complaint.category,
+              description: complaint.description,
+              priority: complaint.priority,
+              location: complaint.address,
+              address: complaint.address,
+              latitude: complaint.latitude,
+              longitude: complaint.longitude,
+              citizenName: complaint.citizen_name || 'Citizen',
+              citizenPhone: complaint.citizen_phone || 'N/A',
+              workerName: driver.driver_name
+            });
+            console.log(`[WhatsApp Batch Task Dispatch] Successfully notified worker ${driver.driver_name} (${driver.driver_phone}) for task ${complaint.complaint_number}`);
+          } catch (waErr) {
+            console.error(`[WhatsApp Batch Task Dispatch Failed] Error sending WhatsApp notification to worker for ${complaint.complaint_number}:`, waErr.message);
+          }
+        }
       }
     }
 

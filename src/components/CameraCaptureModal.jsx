@@ -25,7 +25,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
 
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        throw new Error('Camera access is not supported by your browser.');
+        throw new Error('Camera access is not supported by your browser or environment.');
       }
 
       const constraints = {
@@ -57,7 +57,19 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
         }
         setIsStarting(false);
       } catch (fallbackErr) {
-        setCameraError(fallbackErr.message || 'Unable to access camera. Please allow camera permissions.');
+        let userMessage = 'Unable to access camera. Please allow camera permissions in your browser settings.';
+        if (fallbackErr.name === 'NotAllowedError' || fallbackErr.name === 'PermissionDeniedError') {
+          userMessage = 'Camera permission was denied. Please allow camera access in your browser or device settings and retry.';
+        } else if (fallbackErr.name === 'NotFoundError' || fallbackErr.name === 'DevicesNotFoundError') {
+          userMessage = 'No camera device found on this system. Please connect a working camera.';
+        } else if (fallbackErr.name === 'NotReadableError' || fallbackErr.name === 'TrackStartError') {
+          userMessage = 'Camera is currently in use by another application. Please close other camera apps and retry.';
+        } else if (fallbackErr.name === 'OverconstrainedError') {
+          userMessage = 'Camera does not meet required video constraints. Please retry with standard camera.';
+        } else if (fallbackErr.message) {
+          userMessage = fallbackErr.message;
+        }
+        setCameraError(userMessage);
         setIsStarting(false);
       }
     }
@@ -286,7 +298,7 @@ const CameraCaptureModal = ({ isOpen, onClose, onCapture }) => {
               <AlertCircle className="w-10 h-10 text-rose-500" />
               <p className="text-xs text-rose-300 font-semibold">{cameraError}</p>
               <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
-                Ensure camera permissions are enabled in your browser or select a photo from files.
+                Ensure camera permissions are enabled in your browser and your camera device is connected.
               </p>
               <button
                 onClick={() => startCamera(facingMode)}

@@ -25,8 +25,7 @@ import {
   Gift,
   Flame,
   Award,
-  ArrowRight,
-  Upload
+  ArrowRight
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 
@@ -234,25 +233,6 @@ const CitizenDashboard = () => {
     }
   };
 
-  const handleFileUpload = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      if (!file.type.startsWith('image/')) {
-        showToast('Please select a valid image file (JPG, PNG, WebP)', 'error');
-        return;
-      }
-      setPhotoFile(file);
-      setPhotoName(file.name);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setPhotoUrl(reader.result);
-        showToast('📸 Photo attached successfully!', 'success');
-      };
-      reader.readAsDataURL(file);
-      detectLocation(true);
-    }
-  };
-
   const handleRemovePhoto = () => {
     setPhotoFile(null);
     setPhotoUrl('');
@@ -267,6 +247,11 @@ const CitizenDashboard = () => {
     }
     if (!description.trim()) {
       showToast(t('citizen.description', 'Please enter a description'), 'error');
+      return;
+    }
+
+    if (!photoFile && !photoUrl) {
+      showToast(t('citizen.photoRequired', '⚠️ Live camera photo capture is mandatory before submitting a report.'), 'error');
       return;
     }
 
@@ -473,46 +458,24 @@ const CitizenDashboard = () => {
               </label>
 
               {!photoUrl ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {/* Option 1: Live Geotagged Camera */}
+                <div>
                   <button
                     type="button"
                     onClick={() => setCameraModalOpen(true)}
-                    className="p-3 bg-emerald-50 hover:bg-emerald-100/90 text-[#168A45] border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-2xl text-xs font-bold flex items-center gap-2.5 transition-all cursor-pointer group shadow-2xs text-left"
+                    className="w-full p-4 bg-emerald-50/80 hover:bg-emerald-100/90 text-[#168A45] border-2 border-dashed border-emerald-300 hover:border-emerald-500 rounded-2xl text-xs font-bold flex items-center justify-center sm:justify-start gap-3 transition-all cursor-pointer group shadow-2xs"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                      <Camera className="w-4 h-4" />
+                    <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
+                      <Camera className="w-5 h-5" />
                     </div>
-                    <div className="min-w-0">
-                      <span className="block font-bold text-xs text-slate-800 truncate">
-                        {t('citizen.takePhoto', 'Live Camera')}
+                    <div className="min-w-0 text-left">
+                      <span className="block font-bold text-xs sm:text-sm text-slate-800 truncate">
+                        {t('citizen.takePhoto', 'Open Live Camera to Capture Proof')}
                       </span>
-                      <span className="block text-[10px] text-slate-500 font-normal truncate">
-                        Auto GPS geotag
+                      <span className="block text-[11px] text-slate-500 font-normal truncate mt-0.5">
+                        Mandatory live camera capture with automatic GPS geotagging
                       </span>
                     </div>
                   </button>
-
-                  {/* Option 2: Upload from Device */}
-                  <label className="p-3 bg-slate-50 hover:bg-slate-100 text-slate-700 border-2 border-dashed border-slate-300 hover:border-slate-400 rounded-2xl text-xs font-bold flex items-center gap-2.5 transition-all cursor-pointer group shadow-2xs text-left">
-                    <div className="w-8 h-8 rounded-xl bg-slate-800 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform shrink-0">
-                      <Upload className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block font-bold text-xs text-slate-800 truncate">
-                        Upload Photo
-                      </span>
-                      <span className="block text-[10px] text-slate-500 font-normal truncate">
-                        Select from device
-                      </span>
-                    </div>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileUpload}
-                      className="hidden"
-                    />
-                  </label>
                 </div>
               ) : (
                 <div className="p-3.5 bg-emerald-50/70 rounded-2xl border border-emerald-200 flex items-center justify-between gap-3 animate-in fade-in shadow-2xs">
@@ -530,7 +493,7 @@ const CitizenDashboard = () => {
                       </div>
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full mt-1">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        Evidence Photo Ready
+                        Live Camera Verified
                       </span>
                     </div>
                   </div>
@@ -539,22 +502,12 @@ const CitizenDashboard = () => {
                     <button
                       type="button"
                       onClick={() => setCameraModalOpen(true)}
-                      className="px-2.5 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-[#168A45] rounded-xl transition-colors cursor-pointer text-xs font-bold flex items-center gap-1"
+                      className="px-3 py-2 bg-emerald-100 hover:bg-emerald-200 text-[#168A45] rounded-xl transition-colors cursor-pointer text-xs font-bold flex items-center gap-1.5"
                       title="Retake live photo"
                     >
                       <Camera className="w-3.5 h-3.5" />
-                      <span>{t('citizen.retakePhoto', 'Camera')}</span>
+                      <span>{t('citizen.retakePhoto', 'Retake')}</span>
                     </button>
-                    <label className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors cursor-pointer text-xs font-bold flex items-center gap-1">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>File</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileUpload}
-                        className="hidden"
-                      />
-                    </label>
                     <button
                       type="button"
                       onClick={handleRemovePhoto}
